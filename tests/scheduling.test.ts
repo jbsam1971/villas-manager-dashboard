@@ -538,16 +538,16 @@ async function main() {
   await test('the dashboard panel counts what the schedule counts: open shifts, call-offs, agency hours, expiring credentials', () => {
     const D = '2026-11-30'
     const rules: CoverageRule[] = [
-      { dayOfWeek: 1, templateId: 'Day', positionId: CNA, requiredCount: 1, residentsPer: null },
       { dayOfWeek: 1, templateId: 'Evening', positionId: CNA, requiredCount: 2, residentsPer: null },
+      { dayOfWeek: 1, templateId: 'Day 6a–2p', positionId: CNA, requiredCount: 1, residentsPer: null },
     ]
     const agency = emp('rita', { employmentType: 'agency' })
     const shifts = [
-      shift({ date: D, startMin: 360, endMin: 840, employeeId: 'a', status: 'scheduled', templateId: 'Day' }),
+      shift({ date: D, startMin: 360, endMin: 840, employeeId: 'a', status: 'scheduled', templateId: 'Day 6a–2p' }),
       shift({ date: D, startMin: 840, endMin: 1320, employeeId: 'b', status: 'scheduled', templateId: 'Evening' }),
       shift({ date: D, startMin: 840, endMin: 1320, employeeId: null, status: 'open', templateId: 'Evening' }),
       shift({ date: D, startMin: 840, endMin: 1320, employeeId: 'c', status: 'called_off', templateId: 'Evening' }),
-      shift({ date: '2026-11-29', startMin: 360, endMin: 840, employeeId: 'rita', status: 'scheduled', templateId: 'Day' }),
+      shift({ date: '2026-11-29', startMin: 360, endMin: 840, employeeId: 'rita', status: 'scheduled', templateId: 'Day 6a–2p' }),
     ]
     const out = buildStaffingToday({
       today: D,

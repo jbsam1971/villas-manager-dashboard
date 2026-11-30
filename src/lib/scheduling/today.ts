@@ -25,6 +25,9 @@ export interface StaffingToday {
 
 const SHIFT_ORDER = ['Day', 'Evening', 'Night']
 
+/** "Evening 2–10p" -> "Evening": setup names often carry the hours, which the panel shows separately. */
+const plainName = (templateId: string): string => templateId.trim().split(/\s+/)[0] ?? templateId
+
 function daysBetween(a: string, b: string): number {
   return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000)
 }
@@ -53,11 +56,11 @@ export function buildStaffingToday(input: {
     return s ? `${clockLabel(s.startMin)} – ${clockLabel(s.endMin)}` : ''
   }
 
-  const names = [...byShift.keys()].sort((a, b) => (SHIFT_ORDER.indexOf(a) + 1 || 99) - (SHIFT_ORDER.indexOf(b) + 1 || 99))
+  const names = [...byShift.keys()].sort((a, b) => (SHIFT_ORDER.indexOf(plainName(a)) + 1 || 99) - (SHIFT_ORDER.indexOf(plainName(b)) + 1 || 99))
   const rows: StaffingTodayShift[] = names.map((name) => {
     const { required, scheduled } = byShift.get(name)!
     const open = Math.max(0, required - scheduled)
-    return { shift: name, time: timeOf(name), required, scheduled, status: open === 0 ? 'Covered' : `${open} open`, tone: open === 0 ? 'ok' : 'high' }
+    return { shift: plainName(name), time: timeOf(name), required, scheduled, status: open === 0 ? 'Covered' : `${open} open`, tone: open === 0 ? 'ok' : 'high' }
   })
 
   const callOffsToday = shifts.filter((s) => s.date === today && s.status === 'called_off').length
