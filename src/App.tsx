@@ -13,6 +13,7 @@ import { EmarMedPass } from './pages/EmarMedPass.tsx'
 import { Employees } from './pages/Employees.tsx'
 import { EmployeeRecord } from './pages/EmployeeRecord.tsx'
 import { TimeClockPhone } from './pages/TimeClockPhone.tsx'
+import { StaffSchedule } from './pages/StaffSchedule.tsx'
 import './App.css'
 
 // Icons ported verbatim from the deepBLU mockup (project/Main.dc.html),
@@ -175,6 +176,10 @@ export function App() {
                 <IconStaffing />
                 Staffing &amp; HR
               </Link>
+              <Link href="/schedule" class="db-nav-sublink">
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Staff schedule
+              </Link>
               <a href="#">
                 <IconIncidents />
                 Incidents
@@ -224,6 +229,9 @@ export function App() {
             <Link activeClassName="active" href="/staff">
               Employees
             </Link>
+            <Link activeClassName="active" href="/schedule">
+              Staff schedule
+            </Link>
             <Link activeClassName="active" href="/time-clock">
               Staff time clock (phone)
             </Link>
@@ -248,6 +256,7 @@ export function App() {
           <Route path="/care-staff/phone" component={CareStaffPhone} />
           <Route path="/staff" component={Employees} />
           <Route path="/staff/:id" component={EmployeeRecord} />
+          <Route path="/schedule" component={StaffSchedule} />
           <Route path="/time-clock" component={TimeClockPhone} />
         </Router>
       </main>

@@ -183,48 +183,60 @@ export interface WeekTotals {
 }
 
 /**
- * Totals for one pay week. Each person's shifts are costed in date order, so overtime lands on the
- * shift where the weekly threshold is actually crossed, not spread evenly.
+ * The cost of every working shift in one pay week, keyed by shift id. Each person's shifts are costed in
+ * date order, so overtime lands on the shift where the weekly threshold is actually crossed (the grid
+ * marks that shift "OT"), not spread evenly.
  */
-export function weekTotals(shifts: Shift[], employees: Employee[], differentials: Differential[], weekStart: string, settings: Settings = DEFAULT_SETTINGS): WeekTotals {
+export function shiftCosts(shifts: Shift[], employees: Employee[], differentials: Differential[], weekStart: string, settings: Settings = DEFAULT_SETTINGS): Record<string, ShiftCost> {
   const byId = new Map(employees.map((e) => [e.id, e]))
-  const totals: WeekTotals = { weekStart, scheduledHours: 0, laborDollars: 0, overtimeHours: 0, overtimeDollars: 0, agencyHours: 0, agencyDollars: 0, openShifts: 0, byEmployee: {} }
-
-  const inThisWeek = shifts.filter((s) => inWeek(s.date, weekStart))
-  totals.openShifts = inThisWeek.filter((s) => s.status === 'open' || s.status === 'offered').length
-
   const mine = new Map<string, Shift[]>()
-  for (const s of inThisWeek) {
-    if (!s.employeeId || !WORKING_STATUSES.includes(s.status)) continue
+  for (const s of shifts) {
+    if (!inWeek(s.date, weekStart) || !s.employeeId || !WORKING_STATUSES.includes(s.status)) continue
     const list = mine.get(s.employeeId) ?? []
     list.push(s)
     mine.set(s.employeeId, list)
   }
 
+  const out: Record<string, ShiftCost> = {}
   for (const [employeeId, list] of mine) {
     const employee = byId.get(employeeId)
     if (!employee) continue
     list.sort((a, b) => shiftWindow(a).start - shiftWindow(b).start)
     let before = 0
-    const row = { hours: 0, dollars: 0, overtimeHours: 0 }
     for (const s of list) {
       const cost = shiftCost(employee, s, before, differentials, settings)
+      out[s.id] = cost
       before += cost.hours
-      row.hours += cost.hours
-      row.dollars += cost.total
-      row.overtimeHours += cost.overtimeHours
-      totals.scheduledHours += cost.hours
-      totals.laborDollars += cost.total
-      totals.overtimeHours += cost.overtimeHours
-      if (cost.overtimeHours > 0) totals.overtimeDollars += round2(cost.overtimeHours * cost.regularRate * settings.overtimeMultiplier)
-      if (cost.isAgency) {
-        totals.agencyHours += cost.hours
-        totals.agencyDollars += cost.total
-      }
     }
-    totals.byEmployee[employeeId] = { hours: row.hours, dollars: round2(row.dollars), overtimeHours: row.overtimeHours }
+  }
+  return out
+}
+
+/** Totals for one pay week, built from the per-shift costs so the grid and the cards always agree. */
+export function weekTotals(shifts: Shift[], employees: Employee[], differentials: Differential[], weekStart: string, settings: Settings = DEFAULT_SETTINGS): WeekTotals {
+  const totals: WeekTotals = { weekStart, scheduledHours: 0, laborDollars: 0, overtimeHours: 0, overtimeDollars: 0, agencyHours: 0, agencyDollars: 0, openShifts: 0, byEmployee: {} }
+  totals.openShifts = shifts.filter((s) => inWeek(s.date, weekStart) && (s.status === 'open' || s.status === 'offered')).length
+
+  const costs = shiftCosts(shifts, employees, differentials, weekStart, settings)
+  for (const s of shifts) {
+    const cost = costs[s.id]
+    if (!cost || !s.employeeId) continue
+    const row = totals.byEmployee[s.employeeId] ?? { hours: 0, dollars: 0, overtimeHours: 0 }
+    row.hours += cost.hours
+    row.dollars += cost.total
+    row.overtimeHours += cost.overtimeHours
+    totals.byEmployee[s.employeeId] = row
+    totals.scheduledHours += cost.hours
+    totals.laborDollars += cost.total
+    totals.overtimeHours += cost.overtimeHours
+    if (cost.overtimeHours > 0) totals.overtimeDollars += round2(cost.overtimeHours * cost.regularRate * settings.overtimeMultiplier)
+    if (cost.isAgency) {
+      totals.agencyHours += cost.hours
+      totals.agencyDollars += cost.total
+    }
   }
 
+  for (const row of Object.values(totals.byEmployee)) row.dollars = round2(row.dollars)
   totals.laborDollars = round2(totals.laborDollars)
   totals.overtimeDollars = round2(totals.overtimeDollars)
   totals.agencyDollars = round2(totals.agencyDollars)

@@ -107,6 +107,8 @@ const SHIFT_FIELDS = ['1000101___312815', '1000101___312777', '1000101___312816'
 
 interface Row {
   recordId: string
+  /** The platform record's own id (what the schedule and PIN service use to identify a person); `recordId` is the base entry id used to join forms. */
+  staffRecordId: string
   displayName: string
   data: FormEntryDataItem[]
 }
@@ -116,7 +118,7 @@ interface RowsResponse {
     rows: Array<{
       formEntry: {
         displayName: string
-        record: { baseEntry: { topId: string } } | null
+        record: { id: string; baseEntry: { topId: string } } | null
         data: FormEntryDataItem[]
       }
     }>
@@ -129,7 +131,7 @@ const ROWS_QUERY = `
       rows {
         formEntry {
           displayName
-          record { baseEntry { topId } }
+          record { id baseEntry { topId } }
           data(fields: $fields) { name value valueAsString }
         }
       }
@@ -141,6 +143,7 @@ async function fetchRows(formId: string, fields: string[], unitId: string | null
   const res = await gql<RowsResponse>(ROWS_QUERY, { formId, unitId, fields })
   return res.formEntries.rows.map((r) => ({
     recordId: r.formEntry.record?.baseEntry.topId ?? '',
+    staffRecordId: r.formEntry.record?.id ?? '',
     displayName: r.formEntry.displayName,
     data: r.formEntry.data,
   }))
@@ -167,16 +170,16 @@ function find(data: FormEntryDataItem[], ...names: string[]): FormEntryDataItem 
   return data.find((item) => wanted.includes(norm(item.name)))
 }
 
-function text(data: FormEntryDataItem[], ...names: string[]): string | null {
+export function text(data: FormEntryDataItem[], ...names: string[]): string | null {
   const t = getOptionText(find(data, ...names))
   return t && t.trim() !== '' ? t.trim() : null
 }
 
-function flag(data: FormEntryDataItem[], ...names: string[]): boolean | null {
+export function flag(data: FormEntryDataItem[], ...names: string[]): boolean | null {
   return parseBooleanOrNull(find(data, ...names)?.value)
 }
 
-function money(data: FormEntryDataItem[], ...names: string[]): number | null {
+export function money(data: FormEntryDataItem[], ...names: string[]): number | null {
   const item = find(data, ...names)
   if (!item) return null
   const fromString = parseMoneyOrNull(item.valueAsString)
@@ -184,7 +187,7 @@ function money(data: FormEntryDataItem[], ...names: string[]): number | null {
   return typeof item.value === 'number' ? item.value : null
 }
 
-function num(data: FormEntryDataItem[], ...names: string[]): number | null {
+export function num(data: FormEntryDataItem[], ...names: string[]): number | null {
   const item = find(data, ...names)
   if (!item) return null
   if (typeof item.value === 'number') return item.value
@@ -238,6 +241,8 @@ export type StaffStatus = 'Active' | 'On leave' | 'Suspended' | 'Terminated' | '
 
 export interface Employee {
   recordId: string
+  /** The platform record id (e.g. `1000002___1155570`); shifts and the PIN service refer to people by it. */
+  staffRecordId: string
   firstName: string | null
   lastName: string | null
   preferredName: string | null
@@ -309,6 +314,7 @@ export async function fetchEmployees(): Promise<Employee[]> {
       const lastDay = parseDate(text(d, 'Last Day Of Employment', 'Last Day'))
       return {
         recordId: r.recordId,
+        staffRecordId: r.staffRecordId,
         firstName: first,
         lastName: last,
         preferredName: preferred,

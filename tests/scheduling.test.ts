@@ -15,6 +15,7 @@ import {
   projectedHours,
   rateOn,
   restHoursBetween,
+  shiftCosts,
   shiftCost,
   shiftHours,
   shiftsOverlap,
@@ -24,6 +25,8 @@ import {
 } from '../src/lib/scheduling/calc.ts'
 import { candidatesForTier, isEligibleForShift, isUrgent, rankCandidates, shiftTypeOf } from '../src/lib/scheduling/candidates.ts'
 import type { CandidateContext } from '../src/lib/scheduling/candidates.ts'
+import { buildAlerts } from '../src/lib/scheduling/alerts.ts'
+import type { AlertInput } from '../src/lib/scheduling/alerts.ts'
 import { claimShift } from '../src/lib/scheduling/claim.ts'
 import type { ShiftStore } from '../src/lib/scheduling/claim.ts'
 import type { CoverageRule, Differential, Employee, Shift } from '../src/lib/scheduling/types.ts'
@@ -441,6 +444,83 @@ async function main() {
     assert.equal(!r.ok && r.reason, 'NOT_OPEN')
     const missing: ShiftStore = { get: async () => null, compareAndSet: async () => ({ ok: false }) }
     assert.equal((await claimShift(missing, 'nope', 'sara')).ok, false)
+  })
+
+  console.log('Alerts')
+  const nowWed11am = Math.round(Date.UTC(2026, 10, 25) / 60_000) + 11 * 60
+  function alertInput(over: Partial<AlertInput> = {}): AlertInput {
+    return { weekStart: '2026-11-22', today: WED, nowMinutes: nowWed11am, shifts: [], employees: staff, differentials: DIFFS, rules: [], weekBudget: null, monthBudget: null, census: null, credentials: [], ...over }
+  }
+  await test('overtime is reported per person with the hours', () => {
+    const shifts = [...week('sara', [MON, TUE, WED, THU, FRI, SAT])] // 48 h
+    const alerts = buildAlerts(alertInput({ shifts }))
+    const ot = alerts.find((a) => a.kind === 'overtime')
+    assert.ok(ot)
+    assert.match(ot?.title ?? '', /8 h of overtime/)
+    assert.equal(ot?.employeeId, 'sara')
+  })
+  await test('over-budget hours are high, under-budget is only a heads-up', () => {
+    const shifts = week('sara', [MON, TUE, WED, THU, FRI]) // 40 h
+    assert.equal(buildAlerts(alertInput({ shifts, weekBudget: { hours: 30, dollars: 99999, agencyCap: null } })).find((a) => a.kind === 'budget')?.tone, 'high')
+    assert.equal(buildAlerts(alertInput({ shifts, weekBudget: { hours: 80, dollars: 99999, agencyCap: null } })).find((a) => a.kind === 'budget')?.tone, 'info')
+    assert.equal(buildAlerts(alertInput({ shifts, weekBudget: { hours: 40, dollars: 99999, agencyCap: null } })).some((a) => a.kind === 'budget'), false)
+  })
+  await test('agency spend warns at 90 percent of the cap and turns high at 100 percent', () => {
+    const shifts = week('rita', [MON, TUE]) // $448
+    const at = (cap: number) => buildAlerts(alertInput({ shifts, monthBudget: { hours: 0, dollars: 0, agencyCap: cap } })).find((a) => a.kind === 'agency')
+    assert.equal(at(1000), undefined)
+    assert.equal(at(490)?.tone, 'warn')
+    assert.equal(at(440)?.tone, 'high')
+  })
+  await test('a credential expiring within 30 days is high only if shifts are scheduled after it expires', () => {
+    const shifts = week('sara', [THU, FRI])
+    const expiresWed = [{ employeeId: 'sara', name: 'CMA certification', expires: WED }]
+    const withShifts = buildAlerts(alertInput({ shifts, credentials: expiresWed })).find((a) => a.kind === 'credential')
+    assert.equal(withShifts?.tone, 'high')
+    assert.match(withShifts?.text ?? '', /2 scheduled shifts/)
+    const none = buildAlerts(alertInput({ shifts: week('sara', [MON]), credentials: expiresWed })).find((a) => a.kind === 'credential')
+    assert.equal(none?.tone, 'warn')
+    const far = buildAlerts(alertInput({ shifts, credentials: [{ employeeId: 'sara', name: 'CPR', expires: '2027-06-30' }] }))
+    assert.equal(far.some((a) => a.kind === 'credential'), false)
+    const expired = buildAlerts(alertInput({ shifts, credentials: [{ employeeId: 'sara', name: 'CPR', expires: '2026-11-20' }] })).find((a) => a.kind === 'credential')
+    assert.match(expired?.title ?? '', /has expired/)
+  })
+  await test('an open shift starting within 4 hours is urgent; later ones and past ones are not', () => {
+    const soon = shift({ date: WED, startMin: 14 * 60, endMin: 22 * 60, status: 'open' }) // starts 3 h after 11:00
+    const later = shift({ date: THU, startMin: 14 * 60, endMin: 22 * 60, status: 'open' })
+    const past = shift({ date: WED, startMin: 6 * 60, endMin: 14 * 60, status: 'open' })
+    const alerts = buildAlerts(alertInput({ shifts: [soon, later, past] })).filter((a) => a.kind === 'open_shift')
+    assert.equal(alerts.length, 1)
+    assert.equal(alerts[0].shiftId, soon.id)
+    assert.equal(alerts[0].tone, 'high')
+    assert.match(alerts[0].title, /3 h/)
+  })
+  await test('short coverage is one alert per day, high for today and earlier, a warning for later days', () => {
+    const rules: CoverageRule[] = [
+      { dayOfWeek: 3, templateId: 'evening', positionId: CNA, requiredCount: 2, residentsPer: null },
+      { dayOfWeek: 4, templateId: 'evening', positionId: CNA, requiredCount: 2, residentsPer: null },
+    ]
+    const shifts = [shift({ date: WED, employeeId: 'a', status: 'scheduled', templateId: 'evening' })]
+    const alerts = buildAlerts(alertInput({ shifts, rules })).filter((a) => a.kind === 'coverage')
+    assert.equal(alerts.length, 2)
+    assert.equal(alerts.find((a) => /Wed/.test(a.title))?.tone, 'high')
+    assert.equal(alerts.find((a) => /Thu/.test(a.title))?.tone, 'warn')
+    assert.match(alerts.find((a) => /Wed/.test(a.title))?.text ?? '', /1 of 2/)
+  })
+  await test('alerts come back worst first', () => {
+    const shifts = [...week('sara', [MON, TUE, WED, THU, FRI, SAT]), shift({ date: WED, startMin: 14 * 60, endMin: 22 * 60, status: 'open' })]
+    const alerts = buildAlerts(alertInput({ shifts }))
+    const order = alerts.map((a) => ({ high: 0, warn: 1, info: 2 })[a.tone])
+    assert.deepEqual(order, [...order].sort((a, b) => a - b))
+  })
+  await test('the grid and the totals use the same per-shift costs (overtime sits on the last shift)', () => {
+    const shifts = week('sara', [MON, TUE, WED, THU, FRI, SAT])
+    const costs = shiftCosts(shifts, staff, DIFFS, '2026-11-22')
+    const sat = shifts[5]
+    assert.equal(costs[sat.id].overtimeHours, 8)
+    assert.equal(costs[shifts[4].id].overtimeHours, 0)
+    const total = Object.values(costs).reduce((s, c) => s + c.total, 0)
+    assert.equal(Math.round(total * 100) / 100, weekTotals(shifts, staff, DIFFS, '2026-11-22').laborDollars)
   })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)

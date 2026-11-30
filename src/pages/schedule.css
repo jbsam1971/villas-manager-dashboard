@@ -1,0 +1,219 @@
+/* Staffing Calendar screen. Builds on staff.css and the deepBLU tokens. */
+
+.sch-page {
+  max-width: 1500px;
+}
+
+.sch-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sch-seg {
+  display: inline-flex;
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.sch-seg-btn {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-600);
+  cursor: pointer;
+}
+
+.sch-seg-btn:disabled {
+  color: var(--ink-400);
+  cursor: not-allowed;
+}
+
+.sch-seg-on {
+  background: var(--blu-900);
+  color: #fff;
+  font-weight: 600;
+}
+
+.sch-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+
+.sch-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: #fff;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-panel);
+}
+
+.sch-card-value {
+  font-family: var(--font-display);
+  font-size: 1.4rem;
+  font-weight: 500;
+}
+
+.sch-gridwrap {
+  padding: 12px;
+  overflow-x: auto;
+}
+
+.sch-grid {
+  min-width: 1100px;
+  display: flex;
+  flex-direction: column;
+}
+
+.sch-row {
+  display: grid;
+  grid-template-columns: 220px repeat(7, minmax(120px, 1fr));
+  border-bottom: 1px solid var(--ink-100);
+}
+
+.sch-head {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  border-bottom: 1px solid var(--db-border-strong);
+  font-size: 13px;
+}
+
+.sch-day {
+  padding: 8px 6px;
+  text-align: center;
+  color: var(--ink-600);
+}
+
+.sch-today {
+  background: var(--blu-050);
+}
+
+.sch-group {
+  padding: 8px 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  background: var(--ink-050);
+  border-bottom: 1px solid var(--ink-100);
+}
+
+.sch-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 6px;
+  font-size: 13px;
+  min-width: 0;
+}
+
+.sch-person {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.sch-hours {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-600);
+}
+
+.sch-hours-ot {
+  color: var(--db-status-warn-ink);
+}
+
+.sch-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 4px;
+  min-height: 44px;
+  border-left: 1px solid var(--ink-100);
+}
+
+.sch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
+  border: 1px solid transparent;
+}
+
+.sch-chip-unit {
+  font-weight: 500;
+  opacity: 0.8;
+}
+
+.sch-chip-day {
+  background: var(--blu-100);
+  color: var(--blu-700);
+  border-color: var(--blu-200);
+}
+
+.sch-chip-evening {
+  background: var(--db-status-warn-soft);
+  color: var(--db-status-warn-ink);
+  border-color: #efd19a;
+}
+
+.sch-chip-night {
+  background: #e8e3f6;
+  color: #3d2c78;
+  border-color: #c9bfe9;
+}
+
+.sch-chip-off {
+  background: var(--db-status-error-soft);
+  color: var(--db-status-error-ink);
+  text-decoration: line-through;
+  border-color: var(--db-status-error-border);
+}
+
+.sch-chip-pto {
+  background: var(--ink-100);
+  color: var(--ink-600);
+}
+
+.sch-chip-open {
+  background: #fff;
+  color: var(--db-status-error-ink);
+  border: 1px dashed var(--db-status-error);
+}
+
+.sch-ot {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--db-status-error);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.sch-open .sch-name b {
+  color: var(--db-status-error-ink);
+}
+
+.sch-cov .sch-name {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.sch-foot {
+  background: var(--ink-050);
+  border-bottom: 0;
+}
