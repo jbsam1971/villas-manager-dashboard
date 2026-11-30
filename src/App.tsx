@@ -10,6 +10,9 @@ import { CareStaffShift } from './pages/CareStaffShift.tsx'
 import { CareStaffPhone } from './pages/CareStaffPhone.tsx'
 import { MedicationDashboard } from './pages/MedicationDashboard.tsx'
 import { EmarMedPass } from './pages/EmarMedPass.tsx'
+import { Employees } from './pages/Employees.tsx'
+import { EmployeeRecord } from './pages/EmployeeRecord.tsx'
+import { TimeClockPhone } from './pages/TimeClockPhone.tsx'
 import './App.css'
 
 // Icons ported verbatim from the deepBLU mockup (project/Main.dc.html),
@@ -108,7 +111,9 @@ export function App() {
   // The eMAR med-pass workflow is also full-bleed/no-sidebar, same reasoning
   // as Care Staff — it's a clinical charting tool, not a dashboard panel.
   const isMarRoute = path.startsWith('/mar')
-  const isFullBleedRoute = isCareStaffRoute || isMarRoute
+  // The staff phone time clock is a standalone phone-width page, like the Care Staff phone view.
+  const isTimeClockRoute = path.startsWith('/time-clock')
+  const isFullBleedRoute = isCareStaffRoute || isMarRoute || isTimeClockRoute
   // Everything else in the manager sidebar family is the Executive Dashboard
   // (Today, Residents, Occupancy, Rent Roll all live under this one nav group).
   const isExecutiveRoute = !isFullBleedRoute && !isMedicationsRoute
@@ -166,10 +171,10 @@ export function App() {
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 MAR
               </Link>
-              <a href="#">
+              <Link activeClassName="active" href="/staff">
                 <IconStaffing />
-                Staffing
-              </a>
+                Staffing &amp; HR
+              </Link>
               <a href="#">
                 <IconIncidents />
                 Incidents
@@ -216,6 +221,12 @@ export function App() {
             <Link activeClassName="active" href="/care-staff/phone">
               Care staff phone view (preview)
             </Link>
+            <Link activeClassName="active" href="/staff">
+              Employees
+            </Link>
+            <Link activeClassName="active" href="/time-clock">
+              Staff time clock (phone)
+            </Link>
           </div>
 
           <div class="db-nav-sync">
@@ -235,6 +246,9 @@ export function App() {
           <Route path="/mar" component={EmarMedPass} />
           <Route path="/care-staff" component={CareStaffShift} />
           <Route path="/care-staff/phone" component={CareStaffPhone} />
+          <Route path="/staff" component={Employees} />
+          <Route path="/staff/:id" component={EmployeeRecord} />
+          <Route path="/time-clock" component={TimeClockPhone} />
         </Router>
       </main>
     </div>
