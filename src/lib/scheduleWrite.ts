@@ -225,8 +225,7 @@ function pick(data: FormEntryDataItem[], name: string): string | null {
   return text(data, name)
 }
 
-/** Offers already made for a shift, newest state, so the panel survives a reload. */
-export async function fetchOffers(shiftId: string): Promise<Offer[]> {
+async function readOffers(keep: (shiftId: string, employeeId: string) => boolean): Promise<Offer[]> {
   const res = await gql<{ formEntries: { rows: Array<{ formEntry: { id: string; data: FormEntryDataItem[] } }> } }>(
     `query($f: String!, $u: String, $fl: [String!]) { formEntries(formId: $f, unitId: $u, count: 500) { rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
     { f: FORM.offer, u: DEMO_UNIT_ID, fl: OFFER_READ_FIELDS },
@@ -234,7 +233,8 @@ export async function fetchOffers(shiftId: string): Promise<Offer[]> {
   return res.formEntries.rows
     .map((r): Offer | null => {
       const d = r.formEntry.data
-      if (pick(d, 'Shift ID') !== shiftId) return null
+      const shiftId = pick(d, 'Shift ID') ?? ''
+      if (!keep(shiftId, pick(d, 'Employee ID') ?? '')) return null
       const response = pick(d, 'Response')
       const delivery = pick(d, 'Delivery Status')
       const sent = parseDate(pick(d, 'Sent At'))
@@ -253,6 +253,62 @@ export async function fetchOffers(shiftId: string): Promise<Offer[]> {
       }
     })
     .filter((o): o is Offer => o !== null)
+}
+
+/** Offers already made for a shift, newest state, so the panel survives a reload. */
+export function fetchOffers(shiftId: string): Promise<Offer[]> {
+  return readOffers((sid) => sid === shiftId)
+}
+
+/** Every offer sent to one person (their phone screen shows the ones still waiting). */
+export function fetchOffersFor(employeeId: string): Promise<Offer[]> {
+  return readOffers((_s, eid) => eid === employeeId)
+}
+
+const MESSAGE_READ_FIELDS = Object.values(MESSAGE)
+const MESSAGE_STATUS_BY_NAME: Record<string, MessageEntry['status']> = { sent: 'sent', delivered: 'sent', failed: 'failed', received: 'received', queued: 'sent' }
+
+async function readMessages(keep: (employeeId: string) => boolean): Promise<MessageEntry[]> {
+  const res = await gql<{ formEntries: { rows: Array<{ formEntry: { id: string; data: FormEntryDataItem[] } }> } }>(
+    `query($f: String!, $u: String, $fl: [String!]) { formEntries(formId: $f, unitId: $u, count: 500) { rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
+    { f: FORM.message, u: DEMO_UNIT_ID, fl: MESSAGE_READ_FIELDS },
+  )
+  return res.formEntries.rows
+    .map((r): MessageEntry | null => {
+      const d = r.formEntry.data
+      const employeeId = pick(d, 'Employee ID') ?? ''
+      if (!keep(employeeId)) return null
+      const direction = (pick(d, 'Direction') ?? '').toLowerCase() === 'in' ? 'in' : 'out'
+      const logged = parseDate(pick(d, 'Logged At'))
+      return {
+        direction,
+        phone: (direction === 'out' ? pick(d, 'To Number') : pick(d, 'From Number')) ?? '',
+        employeeId,
+        employeeName: pick(d, 'Employee Name') ?? '',
+        template: 'reply',
+        text: pick(d, 'Message Text') ?? '',
+        providerMessageId: pick(d, 'Provider Message ID'),
+        status: byName(MESSAGE_STATUS_BY_NAME, pick(d, 'Status')) ?? 'sent',
+        at: (logged ?? new Date(0)).toISOString(),
+      }
+    })
+    .filter((m): m is MessageEntry => m !== null)
+    .sort((a, b) => a.at.localeCompare(b.at))
+}
+
+/** The text thread with one person, oldest first. */
+export function fetchMessages(employeeId: string): Promise<MessageEntry[]> {
+  return readMessages((id) => id === employeeId)
+}
+
+/** Every logged message, oldest first (for the delivery report). */
+export function fetchAllMessages(): Promise<MessageEntry[]> {
+  return readMessages(() => true)
+}
+
+/** Made-up 555 numbers for the simulation (staff records hold no mobile number yet), the same for every screen. */
+export function simulatedPhones(employeeIds: string[]): Record<string, string> {
+  return Object.fromEntries(employeeIds.map((id, i) => [id, `(406) 555-${String(200 + i).padStart(4, '0')}`]))
 }
 
 /** Builds the dependencies for the live offer flow. */

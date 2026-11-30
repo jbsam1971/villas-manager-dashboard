@@ -10,7 +10,7 @@
 import type { Candidate, OfferTier } from './candidates.ts'
 import { claimShift } from './claim.ts'
 import type { ShiftStore } from './claim.ts'
-import { alreadyFilledText, filledText, helpText, offerText, parseReply, startAckText, stopAckText } from './sms.ts'
+import { alreadyFilledText, confirmedText, filledText, helpText, offerText, parseReply, startAckText, stopAckText } from './sms.ts'
 import type { SmsProvider, TemplateKey } from './sms.ts'
 import { isUrgent } from './candidates.ts'
 import type { Shift } from './types.ts'
@@ -271,6 +271,9 @@ export async function handleReply(deps: OfferDeps, shiftId: string, offers: Offe
   mine.response = 'yes'
   mine.respondedAt = at
   await deps.logChange({ shiftId, changeType: 'Assigned', oldEmployee: null, newEmployee: deps.nameOf(employeeId), changedBy: 'Open-shift offer', reason: 'Replied YES to the offer', at })
+
+  // The winner is confirmed (by text if they were asked by text).
+  if (mine.channel === 'sms') await textTo(deps, employeeId, 'confirmed', confirmedText(deps.community, claim.shift), shiftId)
 
   // Everyone still waiting is told it is filled.
   const notified: string[] = []

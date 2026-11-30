@@ -250,6 +250,7 @@ async function main() {
     assert.deepEqual(filledTexts.map((m) => m.employeeId).sort(), ['cy', 'dee2'])
     assert.equal(t.changes.length, 1)
     assert.equal(t.changes[0].newEmployee, 'ben')
+    assert.deepEqual(t.provider.sent.filter((m) => m.template === 'confirmed').map((m) => m.employeeId), ['ben'])
     assert.equal([...t.offers.values()].find((o) => o.employeeId === 'ben')!.response, 'yes')
     assert.equal([...t.offers.values()].find((o) => o.employeeId === 'cy')!.response, 'no_reply')
   })
@@ -348,7 +349,7 @@ async function main() {
     const t = await setup(people)
     await handleReply(t.deps, 'open1', t.made, 'ben', 'YES')
     const dirs = t.messages.map((m) => m.direction + ':' + m.template)
-    assert.deepEqual(dirs.sort(), ['in:reply', 'out:filled', 'out:offer', 'out:offer'])
+    assert.deepEqual(dirs.sort(), ['in:reply', 'out:confirmed', 'out:filled', 'out:offer', 'out:offer'])
   })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)

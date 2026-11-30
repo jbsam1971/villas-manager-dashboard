@@ -20,6 +20,9 @@ import { fetchRooms } from '../lib/rooms.ts'
 import { fetchResidentsToWatch } from '../lib/residentWarnings.ts'
 import type { ResidentToWatch } from '../lib/residentWarnings.ts'
 import { GqlError } from '../lib/gql.ts'
+import { fetchScheduleData } from '../lib/scheduleData.ts'
+import { buildStaffingToday } from '../lib/scheduling/today.ts'
+import type { StaffingToday } from '../lib/scheduling/today.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './Dashboard.css'
 
@@ -39,6 +42,13 @@ type RealDataState =
   | { status: 'loading' }
   | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; occupiedRoomCount: number; totalRoomCount: number; residentsToWatch: ResidentToWatch[] }
+
+type StaffingState = { status: 'loading' } | { status: 'error' } | { status: 'live'; value: StaffingToday }
+
+function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
 
 type RangeKey = 'today' | '7d' | '30d' | 'mtd'
 
@@ -95,6 +105,21 @@ export function Dashboard() {
   const [range, setRange] = useState<RangeKey>('today')
   const [overnightVisible, setOvernightVisible] = useState(true)
   const [realData, setRealData] = useState<RealDataState>({ status: 'loading' })
+  const [staffingState, setStaffingState] = useState<StaffingState>({ status: 'loading' })
+
+  // "Staffing today" comes from the Staffing Calendar (same numbers as the Staff schedule screen).
+  useEffect(() => {
+    let cancelled = false
+    fetchScheduleData()
+      .then((d) => {
+        if (cancelled) return
+        setStaffingState({ status: 'live', value: buildStaffingToday({ today: localToday(), shifts: d.shifts, employees: d.employees, rules: d.rules, census: d.census, credentials: d.credentials }) })
+      })
+      .catch(() => !cancelled && setStaffingState({ status: 'error' }))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -128,7 +153,7 @@ export function Dashboard() {
   const leasing = getLeasingSummary()
   const falls = getFallsHeatmap()
   const medPass = getMedPassByShift()
-  const staffing = getStaffingToday()
+  const staffing = staffingState.status === 'live' ? staffingState.value : getStaffingToday()
   const survey = getSurveyReadiness()
   const openIncidents = getOpenIncidentReports()
   const recentIncidents = getRecentIncidents()
@@ -499,9 +524,10 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--staffing">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Staffing today</h2>
-            <a href="#" class="mh-panel-link">
+            <span class="mh-text-secondary">{staffingState.status === 'live' ? 'Live from the schedule' : staffingState.status === 'loading' ? 'Loading…' : 'Sample data (schedule not available)'}</span>
+            <Link href="/schedule" class="mh-panel-link">
               Open schedule
-            </a>
+            </Link>
           </div>
           <div class="mh-panel-body">
             {staffing.shifts.map((shift) => (

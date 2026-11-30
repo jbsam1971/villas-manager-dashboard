@@ -29,6 +29,7 @@ import { buildAlerts } from '../src/lib/scheduling/alerts.ts'
 import type { AlertInput } from '../src/lib/scheduling/alerts.ts'
 import { claimShift } from '../src/lib/scheduling/claim.ts'
 import type { ShiftStore } from '../src/lib/scheduling/claim.ts'
+import { buildStaffingToday } from '../src/lib/scheduling/today.ts'
 import type { CoverageRule, Differential, Employee, Shift } from '../src/lib/scheduling/types.ts'
 
 let passed = 0
@@ -531,6 +532,48 @@ async function main() {
     assert.equal(costs[shifts[4].id].overtimeHours, 0)
     const total = Object.values(costs).reduce((s, c) => s + c.total, 0)
     assert.equal(Math.round(total * 100) / 100, weekTotals(shifts, staff, DIFFS, '2026-11-22').laborDollars)
+  })
+
+  console.log('Staffing today (dashboard)')
+  await test('the dashboard panel counts what the schedule counts: open shifts, call-offs, agency hours, expiring credentials', () => {
+    const D = '2026-11-30'
+    const rules: CoverageRule[] = [
+      { dayOfWeek: 1, templateId: 'Day', positionId: CNA, requiredCount: 1, residentsPer: null },
+      { dayOfWeek: 1, templateId: 'Evening', positionId: CNA, requiredCount: 2, residentsPer: null },
+    ]
+    const agency = emp('rita', { employmentType: 'agency' })
+    const shifts = [
+      shift({ date: D, startMin: 360, endMin: 840, employeeId: 'a', status: 'scheduled', templateId: 'Day' }),
+      shift({ date: D, startMin: 840, endMin: 1320, employeeId: 'b', status: 'scheduled', templateId: 'Evening' }),
+      shift({ date: D, startMin: 840, endMin: 1320, employeeId: null, status: 'open', templateId: 'Evening' }),
+      shift({ date: D, startMin: 840, endMin: 1320, employeeId: 'c', status: 'called_off', templateId: 'Evening' }),
+      shift({ date: '2026-11-29', startMin: 360, endMin: 840, employeeId: 'rita', status: 'scheduled', templateId: 'Day' }),
+    ]
+    const out = buildStaffingToday({
+      today: D,
+      shifts,
+      employees: [emp('a'), emp('b'), emp('c'), agency],
+      rules,
+      census: 7,
+      credentials: [
+        { employeeId: 'a', name: 'CPR', expires: '2026-12-10' },
+        { employeeId: 'a', name: 'CPR', expires: '2026-12-10' },
+        { employeeId: 'b', name: 'First aid', expires: '2026-11-01' },
+        { employeeId: 'b', name: 'TB', expires: '2027-03-01' },
+        { employeeId: 'c', name: 'CPR', expires: null },
+      ],
+    })
+    assert.deepEqual(
+      out.shifts.map((r) => [r.shift, r.scheduled, r.required, r.status, r.tone]),
+      [
+        ['Day', 1, 1, 'Covered', 'ok'],
+        ['Evening', 1, 2, '1 open', 'high'],
+      ],
+    )
+    assert.equal(out.shifts[0].time, '6a – 2p')
+    assert.equal(out.callOffsToday, 1)
+    assert.equal(out.agencyHoursMtd, '8 h')
+    assert.equal(out.certsExpiringIn30Days, 1)
   })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)

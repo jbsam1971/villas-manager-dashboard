@@ -3,17 +3,15 @@ import { isEligibleForShift, rankCandidates } from '../lib/scheduling/candidates
 import type { CandidateContext, OfferTier } from '../lib/scheduling/candidates.ts'
 import { handleReply, offersExhausted, planOffers, sendOffers } from '../lib/scheduling/offers.ts'
 import type { MessageEntry, Offer, OfferDeps, ReplyOutcome } from '../lib/scheduling/offers.ts'
-import { FakeProvider, isQuietHours, shiftLabel } from '../lib/scheduling/sms.ts'
+import { FakeProvider, clockLabel, isQuietHours, shiftLabel } from '../lib/scheduling/sms.ts'
 import type { Shift } from '../lib/scheduling/types.ts'
 import type { ScheduleData } from '../lib/scheduleData.ts'
-import { fetchOffers, liveDeps } from '../lib/scheduleWrite.ts'
+import { fetchOffers, liveDeps, simulatedPhones } from '../lib/scheduleWrite.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 
 const TIER_LABEL: Record<OfferTier, string> = { no_ot: 'No overtime', ot: 'Overtime', agency: 'Agency' }
 const TIER_TONE: Record<OfferTier, string> = { no_ot: 'ok', ot: 'warn', agency: 'info' }
-const QUIET_START = 22 * 60
-const QUIET_END = 6 * 60
 
 /** Minutes since 1970 on the local wall clock (the same scale the schedule math uses). */
 function localNowMinutes(): number {
@@ -87,7 +85,7 @@ export function FillShiftPanel({ data, shift, onClose, onChanged }: Props) {
 
   const nameOf = (id: string) => data.employees.find((e) => e.id === id)?.name ?? id
   // Staff records hold no mobile number yet, so the simulation gives each person a made-up 555 number.
-  const phones = useMemo(() => Object.fromEntries(data.employees.map((e, i) => [e.id, `(406) 555-${String(100 + i).padStart(4, '0')}`])), [data.employees])
+  const phones = useMemo(() => simulatedPhones(data.employees.map((e) => e.id)), [data.employees])
 
   const ctx: CandidateContext = useMemo(
     () => ({
@@ -116,10 +114,10 @@ export function FillShiftPanel({ data, shift, onClose, onChanged }: Props) {
   const lastTier = offers.length > 0 ? offers[offers.length - 1].tier : null
   const done = shift.status === 'filled' || shift.employeeId !== null
   const exhausted = offersExhausted(offers)
-  const plan = planOffers(ranked, shift, nowMin, { afterTier: exhausted ? lastTier : null })
+  const plan = planOffers(ranked, shift, nowMin, { urgentHours: data.texting.urgentHours, afterTier: exhausted ? lastTier : null })
   const pendingOffers = offers.some((o) => o.response === null)
   const now = new Date()
-  const quiet = isQuietHours(now.getHours() * 60 + now.getMinutes(), QUIET_START, QUIET_END)
+  const quiet = isQuietHours(now.getHours() * 60 + now.getMinutes(), data.texting.quietStartMin, data.texting.quietEndMin)
 
   const makeDeps = (): OfferDeps => {
     const base = liveDeps({ provider, community: data.communityName, phoneOf: (id) => phones[id] ?? null, nameOf, optedOut: optedOut.current })
@@ -248,8 +246,8 @@ export function FillShiftPanel({ data, shift, onClose, onChanged }: Props) {
           ) : (
             <span class="staff-muted">{offers.length > 0 ? 'No one left to ask.' : 'No one to ask.'}</span>
           )}
-          {plan.urgent && <span class="staff-chip staff-chip-high">Starts within 4 hours: skips the tiers</span>}
-          {quiet && !plan.urgent && <span class="staff-chip staff-chip-warn">Quiet hours: texts are held until 6 AM</span>}
+          {plan.urgent && <span class="staff-chip staff-chip-high">Starts within {data.texting.urgentHours} hours: skips the tiers</span>}
+          {quiet && !plan.urgent && <span class="staff-chip staff-chip-warn">Quiet hours: texts are held until {clockLabel(data.texting.quietEndMin)}</span>}
         </div>
       )}
 

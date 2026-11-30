@@ -168,6 +168,9 @@ export function StaffSchedule() {
               Month
             </button>
           </div>
+          <Link href="/schedule/texting" class="staff-button">
+            Texting
+          </Link>
           <button type="button" class="staff-button" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Previous week">
             ‹
           </button>

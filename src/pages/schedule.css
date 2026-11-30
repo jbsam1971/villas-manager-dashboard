@@ -312,3 +312,70 @@
   background: var(--ink-100);
   align-self: flex-end;
 }
+
+/* Staff phone: text thread and offer card */
+.sph-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sph-stamp {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  color: var(--ink-600);
+  margin: 4px 0;
+}
+
+.sph-bubble {
+  max-width: 86%;
+  padding: 12px 14px;
+  font-size: 15px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.sph-bubble-out {
+  background: #fff;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 16px 16px 16px 4px;
+  margin-right: auto;
+}
+
+.sph-bubble-in {
+  background: var(--blu-500, #1267ff);
+  color: #fff;
+  font-weight: 600;
+  border-radius: 16px 16px 4px 16px;
+  margin-left: auto;
+  width: fit-content;
+}
+
+.sph-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sph-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.sph-card-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.sph-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.sph-actions .staff-button {
+  min-height: 52px;
+}

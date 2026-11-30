@@ -14,6 +14,8 @@ import { Employees } from './pages/Employees.tsx'
 import { EmployeeRecord } from './pages/EmployeeRecord.tsx'
 import { TimeClockPhone } from './pages/TimeClockPhone.tsx'
 import { StaffSchedule } from './pages/StaffSchedule.tsx'
+import { StaffShiftPhone } from './pages/StaffShiftPhone.tsx'
+import { StaffTexting } from './pages/StaffTexting.tsx'
 import './App.css'
 
 // Icons ported verbatim from the deepBLU mockup (project/Main.dc.html),
@@ -114,7 +116,8 @@ export function App() {
   const isMarRoute = path.startsWith('/mar')
   // The staff phone time clock is a standalone phone-width page, like the Care Staff phone view.
   const isTimeClockRoute = path.startsWith('/time-clock')
-  const isFullBleedRoute = isCareStaffRoute || isMarRoute || isTimeClockRoute
+  const isStaffPhoneRoute = path.startsWith('/staff-phone')
+  const isFullBleedRoute = isCareStaffRoute || isMarRoute || isTimeClockRoute || isStaffPhoneRoute
   // Everything else in the manager sidebar family is the Executive Dashboard
   // (Today, Residents, Occupancy, Rent Roll all live under this one nav group).
   const isExecutiveRoute = !isFullBleedRoute && !isMedicationsRoute
@@ -232,6 +235,12 @@ export function App() {
             <Link activeClassName="active" href="/schedule">
               Staff schedule
             </Link>
+            <Link activeClassName="active" href="/schedule/texting">
+              Staff texting setup
+            </Link>
+            <Link activeClassName="active" href="/staff-phone">
+              Staff phone: open shift text
+            </Link>
             <Link activeClassName="active" href="/time-clock">
               Staff time clock (phone)
             </Link>
@@ -257,6 +266,8 @@ export function App() {
           <Route path="/staff" component={Employees} />
           <Route path="/staff/:id" component={EmployeeRecord} />
           <Route path="/schedule" component={StaffSchedule} />
+          <Route path="/staff-phone" component={StaffShiftPhone} />
+          <Route path="/schedule/texting" component={StaffTexting} />
           <Route path="/time-clock" component={TimeClockPhone} />
         </Router>
       </main>

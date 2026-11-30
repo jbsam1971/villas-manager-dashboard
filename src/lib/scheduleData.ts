@@ -39,6 +39,8 @@ const CERT_FIELDS = ['1000101___185160', '1000101___226728', '1000101___185164']
 const AVAILABILITY_FIELDS = ['1000101___3758715', '1000101___3758716', '1000101___3758717', '1000101___3758718']
 const EXCLUSION_FIELDS = ['1000101___3758719', '1000101___3758720', '1000101___3758721', '1000101___3758722']
 const TIME_OFF_FIELDS = ['1000101___313379', '1000101___313395', '1000101___313697', '1000101___313797', '1000101___313802', '1000101___313818']
+const TEXT_NUMBER_FIELDS = Array.from({ length: 5 }, (_, i) => `1000101___${3758863 + i}`)
+const TEXT_NUMBERS_FORM = '1000001__FID_setupTextNumbers'
 const AVAILABILITY_FORM = '1000001__FID_availability'
 const EXCLUSION_FORM = '1000001__FID_exclusionCheck'
 const TIME_OFF_FORM = '1000001__FID_timeOffReq'
@@ -165,7 +167,21 @@ export interface CredentialInfo {
   expires: string | null
 }
 
+export interface TextingSetup {
+  /** 'shared' (one BlueStep number for everyone) or 'per community'. */
+  numberMode: string
+  /** Texts are held between these times (minutes after midnight). */
+  quietStartMin: number
+  quietEndMin: number
+  /** Wait this long for answers before asking the next group. */
+  escalationMinutes: number
+  /** A shift starting within this many hours is offered to everyone at once. */
+  urgentHours: number
+  numbers: Array<{ label: string; phone: string; community: string | null; campaignId: string | null; status: string }>
+}
+
 export interface ScheduleData {
+  texting: TextingSetup
   /** What the offer flow needs to decide who can take an open shift. */
   availability: Record<string, AvailabilityRule[]>
   timeOff: Record<string, TimeOff[]>
@@ -230,7 +246,7 @@ function usd(n: number | null): string {
 }
 
 export async function fetchScheduleData(): Promise<ScheduleData> {
-  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms, availRows, exclusionRows, timeOffRows] = await Promise.all([
+  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms, availRows, exclusionRows, timeOffRows, numberRows] = await Promise.all([
     fetchEmployees(),
     readForm(F.shift, SHIFT_FIELDS),
     readSafe(F.payHistory, PAY_FIELDS),
@@ -244,6 +260,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     readSafe(AVAILABILITY_FORM, AVAILABILITY_FIELDS),
     readSafe(EXCLUSION_FORM, EXCLUSION_FIELDS),
     readSafe(TIME_OFF_FORM, TIME_OFF_FIELDS),
+    readSafe(TEXT_NUMBERS_FORM, TEXT_NUMBER_FIELDS),
   ])
 
   // ---- employees
@@ -398,7 +415,23 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     if (s.status === 'filled' && s.employeeId && s.date.startsWith(month)) pickupsThisMonth[s.employeeId] = (pickupsThisMonth[s.employeeId] ?? 0) + 1
   }
 
+  const texting: TextingSetup = {
+    numberMode: (sRow && text(sRow.data, 'Text Number Mode')) || 'Shared',
+    quietStartMin: (sRow && minutesOf(text(sRow.data, 'Quiet Hours Start'))) ?? 22 * 60,
+    quietEndMin: (sRow && minutesOf(text(sRow.data, 'Quiet Hours End'))) ?? 6 * 60,
+    escalationMinutes: sNum(['Escalation Minutes', 'Escalation Timer (minutes)'], 120),
+    urgentHours: sNum(['Urgent Hours', 'Urgent If Starting Within (hours)'], 4),
+    numbers: numberRows.map((r) => ({
+      label: text(r.data, 'Label') ?? '',
+      phone: text(r.data, 'Phone Number') ?? '',
+      community: text(r.data, 'Community', 'Community (blank = shared)'),
+      campaignId: text(r.data, 'Campaign ID'),
+      status: text(r.data, 'Status') ?? '',
+    })),
+  }
+
   return {
+    texting,
     availability,
     timeOff,
     hrEligibility,
