@@ -67,6 +67,11 @@ export function isEligibleForShift(employee: Employee, shift: Shift, ctx: Candid
   const onTimeOff = (ctx.timeOff[employee.id] ?? []).some((t) => t.status === 'approved' && t.from <= shift.date && shift.date <= t.to)
   if (onTimeOff) reasons.push('On approved time off')
 
+  // Whoever called off this shift is not offered it back.
+  if (ctx.shifts.some((s) => s.id !== shift.id && s.employeeId === employee.id && s.status === 'called_off' && s.date === shift.date && s.startMin === shift.startMin)) {
+    reasons.push('Called off this shift')
+  }
+
   const mine = ctx.shifts.filter((s) => s.id !== shift.id && s.employeeId === employee.id && WORKING_STATUSES.includes(s.status))
   if (mine.some((s) => shiftsOverlap(s, shift))) reasons.push('Already has an overlapping shift')
   else if (mine.some((s) => restHoursBetween(s, shift) < settings.minRestHours)) reasons.push(`Less than ${settings.minRestHours} hours of rest between shifts`)

@@ -314,6 +314,16 @@ async function main() {
     assert.equal(isEligibleForShift(e, eve, ctx({ ...base, timeOff: { a: [{ from: WED, to: WED, status: 'pending' }] } })).eligible, true)
     assert.equal(isEligibleForShift(e, eve, ctx({ ...base, timeOff: { a: [{ from: WED, to: WED, status: 'approved' }] } })).eligible, false)
   })
+  await test('whoever called off a shift is not offered it back', () => {
+    const e = emp('a')
+    const base = { hrEligibility: hrAll(['a']) }
+    const calledOff = shift({ date: eve.date, startMin: eve.startMin, endMin: eve.endMin, employeeId: 'a', status: 'called_off' })
+    const out = isEligibleForShift(e, eve, ctx({ ...base, shifts: [eve, calledOff] }))
+    assert.equal(out.eligible, false)
+    assert.match(out.reasons.join(), /Called off this shift/)
+    const otherDay = shift({ date: addDays(eve.date, 1), startMin: eve.startMin, endMin: eve.endMin, employeeId: 'a', status: 'called_off' })
+    assert.equal(isEligibleForShift(e, eve, ctx({ ...base, shifts: [eve, otherDay] })).eligible, true)
+  })
   await test('no overlapping shift and enough rest (night then day turnaround is blocked)', () => {
     const e = emp('a')
     const base = { hrEligibility: hrAll(['a']) }

@@ -12,7 +12,8 @@ import type { Employee as HrEmployee } from './staff.ts'
 import { getOptionText } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
 import { DEFAULT_SETTINGS } from './scheduling/types.ts'
-import type { CoverageRule, Differential, Employee, LaborBudget, Settings, Shift, ShiftSource, ShiftStatus } from './scheduling/types.ts'
+import type { AvailabilityRule, CoverageRule, Differential, Employee, LaborBudget, Settings, Shift, ShiftSource, ShiftStatus, TimeOff } from './scheduling/types.ts'
+import type { HrEligibility } from './scheduling/candidates.ts'
 
 // ---------------------------------------------------------------- form and field ids
 
@@ -35,10 +36,16 @@ const COVERAGE_FIELDS = ['1000101___3758806', '1000101___3758807', '1000101___37
 const BUDGET_FIELDS = Array.from({ length: 6 }, (_, i) => `1000101___${3758851 + i}`)
 const SETTINGS_FIELDS = Array.from({ length: 11 }, (_, i) => `1000101___${3758885 + i}`)
 const CERT_FIELDS = ['1000101___185160', '1000101___226728', '1000101___185164']
+const AVAILABILITY_FIELDS = ['1000101___3758715', '1000101___3758716', '1000101___3758717', '1000101___3758718']
+const EXCLUSION_FIELDS = ['1000101___3758719', '1000101___3758720', '1000101___3758721', '1000101___3758722']
+const TIME_OFF_FIELDS = ['1000101___313379', '1000101___313395', '1000101___313697', '1000101___313797', '1000101___313802', '1000101___313818']
+const AVAILABILITY_FORM = '1000001__FID_availability'
+const EXCLUSION_FORM = '1000001__FID_exclusionCheck'
+const TIME_OFF_FORM = '1000001__FID_timeOffReq'
 
 // ---------------------------------------------------------------- reading rows
 
-interface EntryRow {
+export interface EntryRow {
   /** The form entry's own id (what a save refers to). */
   id: string
   /** The platform's row version, for the first-save-wins check. */
@@ -70,6 +77,11 @@ async function readForm(formId: string, fields: string[], unitId: string | null 
     recordId: r.formEntry.record?.baseEntry.topId ?? '',
     data: r.formEntry.data,
   }))
+}
+
+/** Every Schedule Shift row, read fresh. Used by the claim step, which must see the live version. */
+export async function readShiftRows(): Promise<EntryRow[]> {
+  return readForm(F.shift, SHIFT_FIELDS)
 }
 
 async function readSafe(formId: string, fields: string[]): Promise<EntryRow[]> {
@@ -126,6 +138,9 @@ export function roleGroup(position: string): string {
 
 export const ROLE_ORDER = ['Nurses', 'Medication aides', 'Care staff']
 
+/** Positions that can also cover each other's open shifts (an RN can cover an LPN shift, a caregiver a CNA shift, ...). */
+const COVERS: Record<string, string[]> = { RN: ['LPN'], CNA: ['Caregiver'], Caregiver: ['CNA'], CMA: ['Med-Tech'], 'Med-Tech': ['CMA'] }
+
 // ---------------------------------------------------------------- the whole picture
 
 export interface SchedEmployee extends Employee {
@@ -151,6 +166,11 @@ export interface CredentialInfo {
 }
 
 export interface ScheduleData {
+  /** What the offer flow needs to decide who can take an open shift. */
+  availability: Record<string, AvailabilityRule[]>
+  timeOff: Record<string, TimeOff[]>
+  hrEligibility: Record<string, HrEligibility>
+  pickupsThisMonth: Record<string, number>
   employees: SchedEmployee[]
   shifts: Shift[]
   meta: Record<string, ShiftMeta>
@@ -164,6 +184,36 @@ export interface ScheduleData {
   credentials: CredentialInfo[]
   /** True when the signed-in person could read pay history (HR); otherwise rates show as unavailable. */
   ratesAvailable: boolean
+}
+
+/** One Schedule Shift row as the plain Shift the calculations use, plus its display-only extras. */
+export function mapShiftRow(r: EntryRow): { shift: Shift; meta: ShiftMeta } | null {
+  const date = isoDate(text(r.data, 'Shift Date'))
+  const startMin = minutesOf(text(r.data, 'Start Time'))
+  const endMin = minutesOf(text(r.data, 'End Time'))
+  if (!date || startMin === null || endMin === null) return null
+  const name = text(r.data, 'Shift Name') ?? ''
+  const position = text(r.data, 'Position') ?? ''
+  return {
+    shift: {
+      id: r.id,
+      date,
+      startMin,
+      endMin,
+      breakMinutes: num(r.data, 'Break Minutes') ?? 0,
+      positionId: position,
+      unit: text(r.data, 'Unit or Hall'),
+      employeeId: text(r.data, 'Employee ID'),
+      status: statusOf(text(r.data, 'Status')),
+      source: sourceOf(text(r.data, 'Source')),
+      isSameDay: flag(r.data, 'Same-Day Shift') === true,
+      pickupBonus: money(r.data, 'Pickup Bonus Per Hour') ?? 0,
+      differentialTypes: (getOptionText(r.data.find((d) => d.name === 'Differentials')) ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+      templateId: name || null,
+      version: r.version,
+    },
+    meta: { name, position, unit: text(r.data, 'Unit or Hall'), employeeName: text(r.data, 'Employee Name'), notes: text(r.data, 'Notes') },
+  }
 }
 
 function employmentTypeOf(t: string | null): Employee['employmentType'] {
@@ -180,7 +230,7 @@ function usd(n: number | null): string {
 }
 
 export async function fetchScheduleData(): Promise<ScheduleData> {
-  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms] = await Promise.all([
+  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms, availRows, exclusionRows, timeOffRows] = await Promise.all([
     fetchEmployees(),
     readForm(F.shift, SHIFT_FIELDS),
     readSafe(F.payHistory, PAY_FIELDS),
@@ -191,6 +241,9 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     readSafe(F.settings, SETTINGS_FIELDS),
     readSafe(F.certifications, CERT_FIELDS),
     fetchRooms().catch(() => []),
+    readSafe(AVAILABILITY_FORM, AVAILABILITY_FIELDS),
+    readSafe(EXCLUSION_FORM, EXCLUSION_FIELDS),
+    readSafe(TIME_OFF_FORM, TIME_OFF_FIELDS),
   ])
 
   // ---- employees
@@ -220,7 +273,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
       return {
         id: e.staffRecordId,
         name: e.fullName,
-        positionIds: [position],
+        positionIds: [position, ...(COVERS[position] ?? [])],
         position,
         flsa: exempt ? 'exempt' : 'non_exempt',
         employmentType: type,
@@ -240,30 +293,10 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
   const shifts: Shift[] = []
   const meta: Record<string, ShiftMeta> = {}
   for (const r of shiftRows) {
-    const date = isoDate(text(r.data, 'Shift Date'))
-    const startMin = minutesOf(text(r.data, 'Start Time'))
-    const endMin = minutesOf(text(r.data, 'End Time'))
-    if (!date || startMin === null || endMin === null) continue
-    const name = text(r.data, 'Shift Name') ?? ''
-    const position = text(r.data, 'Position') ?? ''
-    shifts.push({
-      id: r.id,
-      date,
-      startMin,
-      endMin,
-      breakMinutes: num(r.data, 'Break Minutes') ?? 0,
-      positionId: position,
-      unit: text(r.data, 'Unit or Hall'),
-      employeeId: text(r.data, 'Employee ID'),
-      status: statusOf(text(r.data, 'Status')),
-      source: sourceOf(text(r.data, 'Source')),
-      isSameDay: flag(r.data, 'Same-Day Shift') === true,
-      pickupBonus: money(r.data, 'Pickup Bonus Per Hour') ?? 0,
-      differentialTypes: (getOptionText(r.data.find((d) => d.name === 'Differentials')) ?? '').split(',').map((s) => s.trim()).filter(Boolean),
-      templateId: name || null,
-      version: r.version,
-    })
-    meta[r.id] = { name, position, unit: text(r.data, 'Unit or Hall'), employeeName: text(r.data, 'Employee Name'), notes: text(r.data, 'Notes') }
+    const mapped = mapShiftRow(r)
+    if (!mapped) continue
+    shifts.push(mapped.shift)
+    meta[r.id] = mapped.meta
   }
 
   // ---- setup
@@ -316,7 +349,60 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     })
     .filter((c): c is CredentialInfo => c !== null)
 
+  // ---- who can be offered a shift (availability, time off, HR eligibility, fairness)
+  const availability: Record<string, AvailabilityRule[]> = {}
+  for (const r of availRows) {
+    const id = idByRecord.get(r.recordId)
+    const dow = DAY_NAMES.indexOf((text(r.data, 'Day of Week') ?? '').toLowerCase())
+    if (!id || dow < 0) continue
+    const types = (text(r.data, 'Shift Types Allowed') ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+    const hours = num(r.data, 'Max Hours Per Week')
+    const emp = employees.find((e) => e.id === id)
+    if (emp && hours !== null) emp.maxHoursPerWeek = emp.maxHoursPerWeek === null ? hours : Math.min(emp.maxHoursPerWeek, hours)
+    const list = availability[id] ?? []
+    const existing = list.find((x) => x.dayOfWeek === dow)
+    if (existing) existing.shiftTypes = [...new Set([...existing.shiftTypes, ...types])]
+    else list.push({ dayOfWeek: dow, shiftTypes: types })
+    availability[id] = list
+  }
+
+  const timeOff: Record<string, TimeOff[]> = {}
+  for (const r of timeOffRows) {
+    const id = idByRecord.get(r.recordId)
+    const from = isoDate(text(r.data, 'Beginning Date'))
+    const to = isoDate(text(r.data, 'Ending Date')) ?? from
+    if (!id || !from || !to) continue
+    const raw = (text(r.data, 'Status') ?? '').toLowerCase()
+    const status: TimeOff['status'] = raw.includes('approv') ? 'approved' : raw.includes('den') ? 'denied' : 'pending'
+    ;(timeOff[id] ??= []).push({ from, to, status })
+  }
+
+  const todayIso = isoDate(new Date().toLocaleDateString('en-US')) ?? ''
+  const hrEligibility: Record<string, HrEligibility> = {}
+  for (const e of employees) {
+    const expired = credentials.find((c) => c.employeeId === e.id && c.expires !== null && c.expires < todayIso)
+    const lastCheck = exclusionRows
+      .filter((r) => idByRecord.get(r.recordId) === e.id)
+      .sort((a, b) => (isoDate(text(b.data, 'Date Run')) ?? '').localeCompare(isoDate(text(a.data, 'Date Run')) ?? ''))[0]
+    const flagged = lastCheck ? /match/i.test(text(lastCheck.data, 'Result') ?? '') && !/no match|clear/i.test(text(lastCheck.data, 'Result') ?? '') : false
+    hrEligibility[e.id] = flagged
+      ? { eligible: false, reason: 'Possible exclusion list match' }
+      : expired
+        ? { eligible: false, reason: `${expired.name} has expired` }
+        : { eligible: e.status === 'Active', reason: e.status === 'Active' ? null : 'Not active' }
+  }
+
+  const month = todayIso.slice(0, 7)
+  const pickupsThisMonth: Record<string, number> = {}
+  for (const s of shifts) {
+    if (s.status === 'filled' && s.employeeId && s.date.startsWith(month)) pickupsThisMonth[s.employeeId] = (pickupsThisMonth[s.employeeId] ?? 0) + 1
+  }
+
   return {
+    availability,
+    timeOff,
+    hrEligibility,
+    pickupsThisMonth,
     employees,
     shifts,
     meta,

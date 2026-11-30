@@ -10,6 +10,7 @@ import type { Shift } from '../lib/scheduling/types.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { FillShiftPanel } from '../components/FillShiftPanel.tsx'
 import './schedule.css'
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; code?: string } | { status: 'ready'; data: ScheduleData }
@@ -71,6 +72,8 @@ const COLOR_TONE = { green: 'ok', amber: 'warn', red: 'high' } as const
 export function StaffSchedule() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [weekStart, setWeekStart] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -86,7 +89,7 @@ export function StaffSchedule() {
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [reloadKey])
 
   const data = state.status === 'ready' ? state.data : null
   const today = localToday()
@@ -259,10 +262,16 @@ export function StaffSchedule() {
                       {open
                         .filter((s) => s.date === d)
                         .map((s) => (
-                          <span key={s.id} class="sch-chip sch-chip-open" title={`${shiftNames[s.id] ?? ''} · ${s.positionId}${s.unit ? ` · ${s.unit}` : ''}`}>
+                          <button
+                            type="button"
+                            key={s.id}
+                            class={`sch-chip sch-chip-open sch-chip-button${selectedId === s.id ? ' sch-chip-selected' : ''}`}
+                            title={`${shiftNames[s.id] ?? ''} · ${s.positionId}${s.unit ? ` · ${s.unit}` : ''} · click to fill`}
+                            onClick={() => setSelectedId(s.id)}
+                          >
                             {clock(s.startMin)}–{clock(s.endMin)} {s.positionId}
                             {s.isSameDay && <span class="sch-ot">Today</span>}
-                          </span>
+                          </button>
                         ))}
                     </div>
                   ))}
@@ -307,6 +316,11 @@ export function StaffSchedule() {
           {!data.ratesAvailable && ' Pay rates need the Human Resources permission, so costs may show as $0.'}
         </p>
       </section>
+
+      {(() => {
+        const selected = selectedId ? data.shifts.find((s) => s.id === selectedId) : null
+        return selected ? <FillShiftPanel data={data} shift={selected} onClose={() => setSelectedId(null)} onChanged={() => setReloadKey((k) => k + 1)} /> : <p class="staff-note">Click an open shift (dashed) to see who can take it and ask them.</p>
+      })()}
 
       <div class="staff-grid">
         <section class="staff-panel">
