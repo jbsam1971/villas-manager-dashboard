@@ -30,6 +30,7 @@ import type { AlertInput } from '../src/lib/scheduling/alerts.ts'
 import { claimShift } from '../src/lib/scheduling/claim.ts'
 import type { ShiftStore } from '../src/lib/scheduling/claim.ts'
 import { buildStaffingToday } from '../src/lib/scheduling/today.ts'
+import { planWeekCopy } from '../src/lib/scheduling/weekcopy.ts'
 import type { CoverageRule, Differential, Employee, Shift } from '../src/lib/scheduling/types.ts'
 
 let passed = 0
@@ -532,6 +533,31 @@ async function main() {
     assert.equal(costs[shifts[4].id].overtimeHours, 0)
     const total = Object.values(costs).reduce((s, c) => s + c.total, 0)
     assert.equal(Math.round(total * 100) / 100, weekTotals(shifts, staff, DIFFS, '2026-11-22').laborDollars)
+  })
+
+  console.log('Copy week')
+  await test('copying a week moves regular shifts forward seven days and leaves one-week extras behind', () => {
+    const W1 = '2026-11-29'
+    const W2 = '2026-12-06'
+    const all = [
+      shift({ id: 'a', date: '2026-11-30', employeeId: 'sara', status: 'scheduled', source: 'schedule' }),
+      shift({ id: 'b', date: '2026-12-02', employeeId: 'maria', status: 'filled', source: 'call_off' }),
+      shift({ id: 'c', date: '2026-12-03', employeeId: null, status: 'open', source: 'schedule' }),
+      shift({ id: 'd', date: '2026-12-03', employeeId: null, status: 'open', source: 'call_off' }),
+      shift({ id: 'e', date: '2026-12-04', employeeId: 'sam', status: 'called_off', source: 'schedule' }),
+      shift({ id: 'f', date: '2026-12-04', employeeId: 'dana', status: 'pto', source: 'schedule' }),
+    ]
+    const plan = planWeekCopy(all, W1, W2)
+    assert.equal(plan.blocked, null)
+    assert.deepEqual(plan.copies.map((c) => [c.sourceId, c.date, c.employeeId, c.status]), [['a', '2026-12-07', 'sara', 'scheduled'], ['b', '2026-12-09', 'maria', 'scheduled'], ['c', '2026-12-10', null, 'open']])
+  })
+  await test('copying onto a week that already has shifts, or onto itself, or from an empty week, is refused', () => {
+    const W1 = '2026-11-29'
+    const W2 = '2026-12-06'
+    const base = shift({ date: '2026-11-30', employeeId: 'sara', status: 'scheduled', source: 'schedule' })
+    assert.match(planWeekCopy([base, shift({ date: '2026-12-08', employeeId: 'x', status: 'scheduled' })], W1, W2).blocked ?? '', /already has 1 shift/)
+    assert.match(planWeekCopy([base], W1, W1).blocked ?? '', /different week/)
+    assert.match(planWeekCopy([], W1, W2).blocked ?? '', /nothing to copy/)
   })
 
   console.log('Staffing today (dashboard)')
