@@ -379,3 +379,121 @@
 .sph-actions .staff-button {
   min-height: 52px;
 }
+
+/* Publish bar */
+.sch-publish {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.sch-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  font-size: 14px;
+}
+
+/* Scheduled shifts are clickable now */
+.sch-chip-picked {
+  outline: 2px solid var(--blu-500, #1267ff);
+  outline-offset: 1px;
+}
+
+/* Day view */
+.sch-daygrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.sch-daycol {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  background: var(--ink-050);
+  border-radius: 4px;
+}
+
+.sch-daycol-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.sch-dayitem {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 4px;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  min-height: 44px;
+  align-items: center;
+}
+
+button.sch-dayitem {
+  cursor: pointer;
+}
+
+.sch-dayitem-open {
+  border: 1px dashed var(--db-status-error);
+  color: var(--db-status-error-ink);
+}
+
+.sch-dayitem-off {
+  text-decoration: line-through;
+  color: var(--ink-600);
+}
+
+.sch-dayitem-picked {
+  outline: 2px solid var(--blu-500, #1267ff);
+}
+
+/* Month view */
+.sch-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.sch-month-head {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  padding: 4px 0;
+}
+
+.sch-month-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  min-height: 92px;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 4px;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.sch-month-cell:hover {
+  border-color: var(--blu-500, #1267ff);
+}
+
+.sch-month-out {
+  opacity: 0.5;
+}

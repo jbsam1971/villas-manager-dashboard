@@ -11,7 +11,13 @@ import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { FillShiftPanel } from '../components/FillShiftPanel.tsx'
+import { ShiftDetailPanel } from '../components/ShiftDetailPanel.tsx'
+import { DayView } from '../components/DayView.tsx'
+import { MonthView } from '../components/MonthView.tsx'
+import { copyWeek, publishWeek } from '../lib/scheduleShiftOps.ts'
 import './schedule.css'
+
+type Mode = 'day' | 'week' | 'month'
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; code?: string } | { status: 'ready'; data: ScheduleData }
 
@@ -42,15 +48,25 @@ function rangeLabel(weekStart: string): string {
   return `${fmt(weekStart)} – ${fmt(end)}, ${end.slice(0, 4)}`
 }
 
-function Chip({ shift, name, ot, cost }: { shift: Shift; name: string; ot: boolean; cost: number | null }) {
+function Chip({ shift, name, ot, cost, selected, onSelect }: { shift: Shift; name: string; ot: boolean; cost: number | null; selected?: boolean; onSelect?: () => void }) {
   const type = shiftTypeOf(shift).toLowerCase()
   const label = shift.status === 'pto' ? 'PTO' : `${clock(shift.startMin)}–${clock(shift.endMin)}`
-  const title = [name, shift.unit, shift.status === 'called_off' ? 'Called off' : null, cost !== null ? `Costs ${formatMoney(cost)}` : null, ot ? 'Overtime starts on this shift' : null].filter(Boolean).join(' · ')
-  return (
-    <span class={`sch-chip sch-chip-${shift.status === 'pto' ? 'pto' : shift.status === 'called_off' ? 'off' : type}`} title={title}>
+  const title = [name, shift.unit, shift.status === 'called_off' ? 'Called off' : null, cost !== null ? `Costs ${formatMoney(cost)}` : null, ot ? 'Overtime starts on this shift' : null, onSelect ? 'click for details' : null].filter(Boolean).join(' · ')
+  const klass = `sch-chip sch-chip-${shift.status === 'pto' ? 'pto' : shift.status === 'called_off' ? 'off' : type}${onSelect ? ' sch-chip-button' : ''}${selected ? ' sch-chip-picked' : ''}`
+  const body = (
+    <>
       {label}
       {shift.unit && shift.status !== 'pto' ? <span class="sch-chip-unit"> {shift.unit}</span> : null}
       {ot && <span class="sch-ot">OT</span>}
+    </>
+  )
+  return onSelect ? (
+    <button type="button" class={klass} title={title} onClick={onSelect}>
+      {body}
+    </button>
+  ) : (
+    <span class={klass} title={title}>
+      {body}
     </span>
   )
 }
@@ -74,6 +90,13 @@ export function StaffSchedule() {
   const [weekStart, setWeekStart] = useState<string | null>(null)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
+  const [mode, setMode] = useState<Mode>('week')
+  const [dayDate, setDayDate] = useState<string | null>(null)
+  const [monthStart, setMonthStart] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [confirmCopy, setConfirmCopy] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -147,41 +170,120 @@ export function StaffSchedule() {
   const diffSummary = data.differentials.map((d) => `${d.type} ${d.amountPerHour !== null ? `+${formatMoney(d.amountPerHour)}` : d.multiplier !== null ? `${d.multiplier}×` : ''}`.trim()).join(' · ')
   const careHours = careHoursPerResidentDay(totals.scheduledHours, data.census ?? 0, 7)
 
+  const weekOf = (d: string) => weekStartOf(d, data.settings.weekStartsOn)
+  const activeDay = dayDate ?? (today >= weekStart && today <= addDays(weekStart, 6) ? today : weekStart)
+  const activeMonth = monthStart ?? `${weekStart.slice(0, 7)}-01`
+  const period = data.periods.find((p) => p.start === weekStart) ?? null
+  const nameOf = (id: string) => data.employees.find((e) => e.id === id)?.name ?? id
+  const refresh = () => setReloadKey((k) => k + 1)
+
+  const shiftDays = (delta: number) => {
+    if (mode === 'day') {
+      const next = addDays(activeDay, delta)
+      setDayDate(next)
+      setWeekStart(weekOf(next))
+    } else if (mode === 'month') {
+      const d = new Date(`${activeMonth}T12:00:00`)
+      d.setMonth(d.getMonth() + delta)
+      const next = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`
+      setMonthStart(next)
+      setWeekStart(weekOf(next))
+    } else {
+      setWeekStart(addDays(weekStart, delta * 7))
+    }
+  }
+  const goToday = () => {
+    setWeekStart(weekOf(today))
+    setDayDate(today)
+    setMonthStart(`${today.slice(0, 7)}-01`)
+  }
+  const pickDay = (d: string) => {
+    setDayDate(d)
+    setWeekStart(weekOf(d))
+    setMode('day')
+  }
+  const act = async (work: () => Promise<string>) => {
+    setBusy(true)
+    setNotice(null)
+    setProblem(null)
+    try {
+      setNotice(await work())
+      refresh()
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const doPublish = () =>
+    act(async () => {
+      const v = await publishWeek({ weekStart, period, publishedBy: 'Scheduler' })
+      return `Week of ${rangeLabel(weekStart)} is published (version ${v}).`
+    })
+  const doCopy = () =>
+    act(async () => {
+      setConfirmCopy(false)
+      const r = await copyWeek({ shifts: data.shifts, fromWeekStart: addDays(weekStart, -7), toWeekStart: weekStart, weekStartsOn: data.settings.weekStartsOn, createdBy: 'Copy week', employeeName: nameOf })
+      if (r.blocked) throw new Error(r.blocked)
+      return `Copied ${r.created} shifts from the week of ${rangeLabel(addDays(weekStart, -7))}. Review them, then publish.`
+    })
+  const pickChip = (id: string) => setSelectedId((cur) => (cur === id ? null : id))
+  const periodLabel = mode === 'month' ? new Date(`${activeMonth}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : mode === 'day' ? new Date(`${activeDay}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : `week of ${rangeLabel(weekStart)}`
+
   return (
     <div class="staff-page sch-page">
       <div class="staff-panel-head">
         <div>
           <h1>Staff schedule</h1>
           <span class="staff-muted">
-            {data.communityName} · week of {rangeLabel(weekStart)}
+            {data.communityName} · {periodLabel}
           </span>
         </div>
         <div class="sch-toolbar">
           <div class="sch-seg" role="group" aria-label="Schedule view">
-            <button type="button" class="sch-seg-btn" disabled title="Day view comes next">
-              Day
-            </button>
-            <button type="button" class="sch-seg-btn sch-seg-on" aria-pressed="true">
-              Week
-            </button>
-            <button type="button" class="sch-seg-btn" disabled title="Month view comes next">
-              Month
-            </button>
+            {(['day', 'week', 'month'] as Mode[]).map((m) => (
+              <button key={m} type="button" class={`sch-seg-btn${mode === m ? ' sch-seg-on' : ''}`} aria-pressed={mode === m} onClick={() => setMode(m)}>
+                {m === 'day' ? 'Day' : m === 'week' ? 'Week' : 'Month'}
+              </button>
+            ))}
           </div>
           <Link href="/schedule/texting" class="staff-button">
             Texting
           </Link>
-          <button type="button" class="staff-button" onClick={() => setWeekStart(addDays(weekStart, -7))} aria-label="Previous week">
+          <button type="button" class="staff-button" onClick={() => shiftDays(-1)} aria-label={`Previous ${mode}`}>
             ‹
           </button>
-          <button type="button" class="staff-button" onClick={() => setWeekStart(weekStartOf(today, data.settings.weekStartsOn))}>
-            This week
+          <button type="button" class="staff-button" onClick={goToday}>
+            Today
           </button>
-          <button type="button" class="staff-button" onClick={() => setWeekStart(addDays(weekStart, 7))} aria-label="Next week">
+          <button type="button" class="staff-button" onClick={() => shiftDays(1)} aria-label={`Next ${mode}`}>
             ›
           </button>
         </div>
       </div>
+
+      <div class="sch-publish">
+        <span class={`staff-chip staff-chip-${period?.status === 'published' ? 'ok' : 'warn'}`}>{period?.status === 'published' ? `Published · version ${period.version}` : 'Draft: staff cannot see it yet'}</span>
+        <button type="button" class="staff-button staff-button-primary" disabled={busy} onClick={doPublish}>
+          {period?.status === 'published' ? 'Publish changes' : 'Publish week'}
+        </button>
+        <button type="button" class="staff-button" disabled={busy} onClick={() => setConfirmCopy(true)}>
+          Copy last week here
+        </button>
+        {confirmCopy && (
+          <span class="sch-confirm">
+            Copy the week of {rangeLabel(addDays(weekStart, -7))} onto this week?
+            <button type="button" class="staff-button staff-button-primary" disabled={busy} onClick={doCopy}>
+              Yes, copy it
+            </button>
+            <button type="button" class="staff-button" onClick={() => setConfirmCopy(false)}>
+              Cancel
+            </button>
+          </span>
+        )}
+      </div>
+      {notice && <p class="staff-attn staff-attn-info">{notice}</p>}
+      {problem && <p class="staff-error">{problem}</p>}
 
       <div class="sch-cards">
         <Card
@@ -207,6 +309,10 @@ export function StaffSchedule() {
         <Card label="Care hours per resident day" value={data.census ? String(careHours) : '—'} sub={data.census ? `${data.census} residents` : 'Census not available'} tone="info" />
       </div>
 
+      {mode === 'day' && <DayView data={data} date={activeDay} today={today} selectedId={selectedId} onSelect={pickChip} />}
+      {mode === 'month' && <MonthView data={data} monthStart={activeMonth} today={today} onPickDay={pickDay} />}
+
+      {mode === 'week' && (
       <section class="staff-panel sch-gridwrap" aria-label="Week schedule">
         <div class="sch-grid" role="table">
           <div class="sch-row sch-head" role="row">
@@ -248,7 +354,15 @@ export function StaffSchedule() {
                           {mine
                             .filter((s) => s.date === d)
                             .map((s) => (
-                              <Chip key={s.id} shift={s} name={shiftNames[s.id] ?? ''} ot={(costs[s.id]?.overtimeHours ?? 0) > 0} cost={costs[s.id]?.total ?? null} />
+                              <Chip
+                                key={s.id}
+                                shift={s}
+                                name={shiftNames[s.id] ?? ''}
+                                ot={(costs[s.id]?.overtimeHours ?? 0) > 0}
+                                cost={costs[s.id]?.total ?? null}
+                                selected={selectedId === s.id}
+                                onSelect={s.status === 'scheduled' || s.status === 'filled' ? () => pickChip(s.id) : undefined}
+                              />
                             ))}
                         </div>
                       ))}
@@ -319,10 +433,27 @@ export function StaffSchedule() {
           {!data.ratesAvailable && ' Pay rates need the Human Resources permission, so costs may show as $0.'}
         </p>
       </section>
+      )}
 
       {(() => {
         const selected = selectedId ? data.shifts.find((s) => s.id === selectedId) : null
-        return selected ? <FillShiftPanel data={data} shift={selected} onClose={() => setSelectedId(null)} onChanged={() => setReloadKey((k) => k + 1)} /> : <p class="staff-note">Click an open shift (dashed) to see who can take it and ask them.</p>
+        if (!selected) return <p class="staff-note">Click an open shift (dashed) to see who can take it and ask them. Click a scheduled shift to see its details or record a call-off.</p>
+        if (selected.employeeId === null && (selected.status === 'open' || selected.status === 'offered')) {
+          return <FillShiftPanel data={data} shift={selected} onClose={() => setSelectedId(null)} onChanged={refresh} />
+        }
+        return (
+          <ShiftDetailPanel
+            data={data}
+            shift={selected}
+            cost={costs[selected.id]?.total ?? null}
+            onClose={() => setSelectedId(null)}
+            onCalledOff={(openShiftId) => {
+              setSelectedId(openShiftId)
+              setNotice('Call-off recorded. The hours are now an open shift below: ask someone to cover it.')
+              refresh()
+            }}
+          />
+        )
       })()}
 
       <div class="staff-grid">

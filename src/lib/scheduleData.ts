@@ -41,6 +41,8 @@ const EXCLUSION_FIELDS = ['1000101___3758719', '1000101___3758720', '1000101___3
 const TIME_OFF_FIELDS = ['1000101___313379', '1000101___313395', '1000101___313697', '1000101___313797', '1000101___313802', '1000101___313818']
 const TEXT_NUMBER_FIELDS = Array.from({ length: 5 }, (_, i) => `1000101___${3758863 + i}`)
 const TEXT_NUMBERS_FORM = '1000001__FID_setupTextNumbers'
+const PERIOD_FORM = '1000001__FID_schedulePeriod'
+const PERIOD_FIELDS = Array.from({ length: 6 }, (_, i) => `1000101___${3758857 + i}`)
 const AVAILABILITY_FORM = '1000001__FID_availability'
 const EXCLUSION_FORM = '1000001__FID_exclusionCheck'
 const TIME_OFF_FORM = '1000001__FID_timeOffReq'
@@ -180,7 +182,19 @@ export interface TextingSetup {
   numbers: Array<{ label: string; phone: string; community: string | null; campaignId: string | null; status: string }>
 }
 
+/** One week's Draft or Published state. */
+export interface SchedulePeriod {
+  id: string
+  rowVersion: number
+  start: string
+  end: string
+  status: 'draft' | 'published'
+  version: number
+  publishedAt: string | null
+}
+
 export interface ScheduleData {
+  periods: SchedulePeriod[]
   texting: TextingSetup
   /** What the offer flow needs to decide who can take an open shift. */
   availability: Record<string, AvailabilityRule[]>
@@ -246,7 +260,7 @@ function usd(n: number | null): string {
 }
 
 export async function fetchScheduleData(): Promise<ScheduleData> {
-  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms, availRows, exclusionRows, timeOffRows, numberRows] = await Promise.all([
+  const [hr, shiftRows, payRows, diffRows, agencyRows, coverageRows, budgetRows, settingsRows, certRows, rooms, availRows, exclusionRows, timeOffRows, numberRows, periodRows] = await Promise.all([
     fetchEmployees(),
     readForm(F.shift, SHIFT_FIELDS),
     readSafe(F.payHistory, PAY_FIELDS),
@@ -261,6 +275,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     readSafe(EXCLUSION_FORM, EXCLUSION_FIELDS),
     readSafe(TIME_OFF_FORM, TIME_OFF_FIELDS),
     readSafe(TEXT_NUMBERS_FORM, TEXT_NUMBER_FIELDS),
+    readSafe(PERIOD_FORM, PERIOD_FIELDS),
   ])
 
   // ---- employees
@@ -430,7 +445,17 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
     })),
   }
 
+  const periods: SchedulePeriod[] = periodRows
+    .map((r): SchedulePeriod | null => {
+      const start = isoDate(text(r.data, 'Period Start'))
+      const end = isoDate(text(r.data, 'Period End'))
+      if (!start || !end) return null
+      return { id: r.id, rowVersion: r.version, start, end, status: /publish/i.test(text(r.data, 'Status') ?? '') ? 'published' : 'draft', version: num(r.data, 'Version') ?? 1, publishedAt: text(r.data, 'Published At') }
+    })
+    .filter((p): p is SchedulePeriod => p !== null)
+
   return {
+    periods,
     texting,
     availability,
     timeOff,
