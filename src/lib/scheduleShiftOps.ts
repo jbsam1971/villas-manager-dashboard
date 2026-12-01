@@ -185,3 +185,25 @@ export async function publishWeek(args: { weekStart: string; period: SchedulePer
 export async function unpublishWeek(period: SchedulePeriod): Promise<void> {
   await updateRow(period.id, { [PERIOD.status]: PERIOD_STATUS.draft }, period.rowVersion)
 }
+
+/**
+ * A scheduled person has not clocked in: the same hours reappear as an open shift (source "No-show") so the offers can start,
+ * while the original shift stays on the schedule until a supervisor decides (the person may still arrive).
+ */
+export async function startNoShowCoverage(shiftId: string, args: { today: string; employeeName: string }): Promise<string> {
+  const row = await shiftRowById(shiftId)
+  const mapped = mapShiftRow(row)
+  if (!mapped) throw new Error('That shift could not be read.')
+  const shift = mapped.shift
+  const openId = await createShiftFrom(row, {
+    date: shift.date,
+    status: 'open',
+    source: 'no_show',
+    employee: null,
+    sameDay: shift.date === args.today,
+    createdBy: 'No-show check',
+    notes: `Covers ${args.employeeName}, who has not clocked in`,
+  })
+  await logChange({ shiftId, changeType: 'Updated', oldEmployee: args.employeeName, newEmployee: null, changedBy: 'No-show check', reason: 'No clock-in: an open shift was started to cover it', at: new Date().toISOString() })
+  return openId
+}

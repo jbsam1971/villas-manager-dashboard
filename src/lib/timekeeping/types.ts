@@ -73,6 +73,8 @@ export interface TimekeepingSettings {
   /** A punch this close to a scheduled start is matched to that shift. */
   matchWindowMin: number
   noShowAfterMin: number
+  /** Minutes after a shift ends with the person still clocked in before they are reminded to clock out. */
+  missedOutAfterMin: number
   /** Longer than this is treated as a bad pair (forgot to punch out) rather than a real shift. */
   maxShiftHours: number
   /** An offline punch whose device clock differs from the server's by more than this is flagged. */
@@ -99,6 +101,7 @@ export const DEFAULT_TIMEKEEPING: TimekeepingSettings = {
   stayLateToleranceMin: 15,
   matchWindowMin: 180,
   noShowAfterMin: 15,
+  missedOutAfterMin: 60,
   maxShiftHours: 20,
   offlineGapMin: 30,
   evening: { startMin: 14 * 60, endMin: 22 * 60 },

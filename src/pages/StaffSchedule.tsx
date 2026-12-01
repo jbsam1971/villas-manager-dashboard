@@ -15,6 +15,10 @@ import { ShiftDetailPanel } from '../components/ShiftDetailPanel.tsx'
 import { DayView } from '../components/DayView.tsx'
 import { MonthView } from '../components/MonthView.tsx'
 import { copyWeek, publishWeek } from '../lib/scheduleShiftOps.ts'
+import { blendWeek } from '../lib/timekeeping/actuals.ts'
+import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
+import type { TimekeepingData } from '../lib/timekeeping/data.ts'
+import { onTheClock } from '../lib/timekeeping/punchrules.ts'
 import './schedule.css'
 
 type Mode = 'day' | 'week' | 'month'
@@ -97,6 +101,9 @@ export function StaffSchedule() {
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [confirmCopy, setConfirmCopy] = useState(false)
+  // Timecards and punches: days that have passed show what was really worked, not what was scheduled. Optional: if they
+  // cannot be read the page falls back to the schedule alone.
+  const [tk, setTk] = useState<TimekeepingData | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -114,6 +121,16 @@ export function StaffSchedule() {
     }
   }, [reloadKey])
 
+  useEffect(() => {
+    let cancelled = false
+    fetchTimekeepingData()
+      .then((d) => !cancelled && setTk(d))
+      .catch(() => !cancelled && setTk(null))
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
+
   const data = state.status === 'ready' ? state.data : null
   const today = localToday()
 
@@ -121,7 +138,11 @@ export function StaffSchedule() {
     if (!data || !weekStart) return null
     const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
     const costs = shiftCosts(data.shifts, data.employees, data.differentials, weekStart, data.settings)
-    const totals = weekTotals(data.shifts, data.employees, data.differentials, weekStart, data.settings)
+    const planned = weekTotals(data.shifts, data.employees, data.differentials, weekStart, data.settings)
+    const cards = tk && weekStart < today ? computePeriod(tk, weekStart, addDays(weekStart, 6), nowMinutes()).cards : []
+    const blend = blendWeek({ weekStart, today, shifts: data.shifts, employees: data.employees, differentials: data.differentials, settings: data.settings, cards })
+    const totals = blend.totals
+    const actualThrough = blend.actualThrough
     const weekShifts = data.shifts.filter((s) => s.date >= weekStart && s.date <= days[6])
     const shiftNames = Object.fromEntries(Object.entries(data.meta).map(([id, m]) => [id, m.name]))
     const alerts = buildAlerts({
@@ -138,12 +159,14 @@ export function StaffSchedule() {
       credentials: data.credentials,
       shiftNames,
       settings: data.settings,
+      totalsOverride: totals,
+      actualThrough,
     })
     const budget = data.weekBudget ? compareToBudget(totals, { ...data.weekBudget, agencyCap: data.monthBudget?.agencyCap ?? null }) : null
     const dayCoverage = days.map((d) => coverageForDay(data.shifts, data.rules, d, data.census))
     const dayHours = days.map((d) => weekShifts.filter((s) => s.date === d && s.employeeId && WORKING_STATUSES.includes(s.status)).reduce((sum, s) => sum + shiftHours(s), 0))
-    return { days, costs, totals, weekShifts, shiftNames, alerts, budget, dayCoverage, dayHours }
-  }, [data, weekStart, today])
+    return { days, costs, totals, weekShifts, shiftNames, alerts, budget, dayCoverage, dayHours, actualThrough, planned, blend }
+  }, [data, weekStart, today, tk])
 
   if (state.status === 'loading') {
     return (
@@ -163,7 +186,8 @@ export function StaffSchedule() {
   }
   if (!data || !weekStart || !view) return null
 
-  const { days, costs, totals, weekShifts, shiftNames, alerts, budget, dayCoverage, dayHours } = view
+  const { days, costs, totals, weekShifts, shiftNames, alerts, budget, dayCoverage, dayHours, actualThrough, planned, blend } = view
+  const clockNow = tk ? onTheClock(tk.effectivePunches, nowMinutes(), tk.settings.maxShiftHours) : []
   const byPerson = (e: SchedEmployee) => weekShifts.filter((s) => s.employeeId === e.id).sort((a, b) => a.date.localeCompare(b.date) || a.startMin - b.startMin)
   const groups = [...ROLE_ORDER, ...[...new Set(data.employees.map((e) => e.group))].filter((g) => !ROLE_ORDER.includes(g))].filter((g) => data.employees.some((e) => e.group === g) || weekShifts.some((s) => roleGroup(s.positionId) === g))
   const dailyBudget = data.weekBudget ? data.weekBudget.hours / 7 : null
@@ -287,18 +311,23 @@ export function StaffSchedule() {
 
       <div class="sch-cards">
         <Card
-          label="Scheduled hours"
+          label={actualThrough ? 'Hours (worked + scheduled)' : 'Scheduled hours'}
           value={budget ? `${totals.scheduledHours} / ${data.weekBudget?.hours} h` : `${totals.scheduledHours} h`}
-          sub={budget ? `${budget.hoursPct}% of budget` : 'No budget set'}
+          sub={actualThrough ? `${blend.actualHours} h worked through ${DAY_SHORT[dayOfWeek(actualThrough)]}, ${blend.projectedHours} h to come${budget ? ` · ${budget.hoursPct}% of budget` : ''}` : budget ? `${budget.hoursPct}% of budget` : 'No budget set'}
           tone={budget ? COLOR_TONE[budget.hoursColor] : 'info'}
         />
         <Card
-          label="Labor cost"
+          label={actualThrough ? 'Labor cost (actual + scheduled)' : 'Labor cost'}
           value={formatMoney(totals.laborDollars)}
-          sub={budget ? `${budget.dollarsPct}% of ${formatMoney(data.weekBudget?.dollars ?? 0)}` : 'No budget set'}
+          sub={actualThrough ? `${formatMoney(blend.actualDollars)} paid so far${budget ? ` · ${budget.dollarsPct}% of ${formatMoney(data.weekBudget?.dollars ?? 0)}` : ''}` : budget ? `${budget.dollarsPct}% of ${formatMoney(data.weekBudget?.dollars ?? 0)}` : 'No budget set'}
           tone={budget ? COLOR_TONE[budget.dollarsColor] : 'info'}
         />
-        <Card label="Overtime" value={`${totals.overtimeHours} h`} sub={totals.overtimeHours > 0 ? `${formatMoney(totals.overtimeDollars)} at 1.5×` : 'None'} tone={totals.overtimeHours > 0 ? 'warn' : 'ok'} />
+        <Card
+          label="Overtime"
+          value={`${totals.overtimeHours} h`}
+          sub={totals.overtimeHours > 0 ? `${formatMoney(totals.overtimeDollars)}${actualThrough ? `; the schedule alone planned ${planned.overtimeHours} h` : ' at 1.5×'}` : 'None'}
+          tone={totals.overtimeHours > 0 ? 'warn' : 'ok'}
+        />
         <Card
           label="Agency this week"
           value={formatMoney(totals.agencyDollars)}
@@ -308,6 +337,12 @@ export function StaffSchedule() {
         <Card label="Open shifts" value={String(totals.openShifts)} sub={totals.openShifts > 0 ? 'Need coverage' : 'All filled'} tone={totals.openShifts > 0 ? 'high' : 'ok'} />
         <Card label="Care hours per resident day" value={data.census ? String(careHours) : '—'} sub={data.census ? `${data.census} residents` : 'Census not available'} tone="info" />
       </div>
+
+      {clockNow.length > 0 && (
+        <p class="staff-note">
+          On the clock now ({clockNow.length}): {clockNow.map((p) => data.employees.find((e) => e.id === p.employeeId)?.name ?? p.employeeId).join(', ')}.
+        </p>
+      )}
 
       {mode === 'day' && <DayView data={data} date={activeDay} today={today} selectedId={selectedId} onSelect={pickChip} />}
       {mode === 'month' && <MonthView data={data} monthStart={activeMonth} today={today} onPickDay={pickDay} />}

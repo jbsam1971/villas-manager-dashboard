@@ -4,6 +4,7 @@
 // first. The screens show the list; a later job can send the same alerts by text or email.
 
 import { addDays, compareToBudget, coverageForDay, dayOfWeek, shiftWindow, weekTotals } from './calc.ts'
+import type { WeekTotals } from './calc.ts'
 import { isUrgent } from './candidates.ts'
 import { DEFAULT_SETTINGS, WORKING_STATUSES } from './types.ts'
 import type { CoverageRule, Differential, Employee, LaborBudget, Settings, Shift } from './types.ts'
@@ -44,6 +45,10 @@ export interface AlertInput {
   /** Display names for shifts, e.g. "Evening 2–10p", keyed by shift id. */
   shiftNames?: Record<string, string>
   settings?: Settings
+  /** Week totals that already blend what was really worked (past days) with the schedule (later days). Replaces the schedule-only totals. */
+  totalsOverride?: WeekTotals
+  /** The last day counted from timecards, when `totalsOverride` has actual hours in it. */
+  actualThrough?: string | null
 }
 
 const DAY_LABEL = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -58,7 +63,8 @@ export function buildAlerts(input: AlertInput): ScheduleAlert[] {
   const settings = input.settings ?? DEFAULT_SETTINGS
   const out: ScheduleAlert[] = []
   const byName = new Map(input.employees.map((e) => [e.id, e.name]))
-  const totals = weekTotals(input.shifts, input.employees, input.differentials, input.weekStart, settings)
+  const totals = input.totalsOverride ?? weekTotals(input.shifts, input.employees, input.differentials, input.weekStart, settings)
+  const basis = input.actualThrough ? 'worked and scheduled' : 'scheduled'
 
   // ---- overtime
   for (const [employeeId, row] of Object.entries(totals.byEmployee)) {
@@ -68,7 +74,7 @@ export function buildAlerts(input: AlertInput): ScheduleAlert[] {
         kind: 'overtime',
         employeeId,
         title: `${byName.get(employeeId) ?? 'Someone'} has ${row.overtimeHours} h of overtime`,
-        text: `${row.hours} h scheduled this week. Moving a shift to someone under ${settings.overtimeThreshold} h would lower the cost.`,
+        text: `${row.hours} h ${basis} this week. Moving a shift to someone under ${settings.overtimeThreshold} h would lower the cost.`,
       })
     }
   }
@@ -77,9 +83,9 @@ export function buildAlerts(input: AlertInput): ScheduleAlert[] {
   if (input.weekBudget) {
     const cmp = compareToBudget(totals, input.weekBudget)
     if (cmp.hoursColor === 'red') {
-      out.push({ tone: 'high', kind: 'budget', title: 'Scheduled hours are over budget', text: `${totals.scheduledHours} h scheduled is ${cmp.hoursPct}% of the ${input.weekBudget.hours} h budget.` })
+      out.push({ tone: 'high', kind: 'budget', title: input.actualThrough ? 'Hours are over budget' : 'Scheduled hours are over budget', text: `${totals.scheduledHours} h ${basis} is ${cmp.hoursPct}% of the ${input.weekBudget.hours} h budget.` })
     } else if (cmp.hoursColor === 'amber') {
-      out.push({ tone: 'info', kind: 'budget', title: 'Scheduled hours are under budget', text: `${totals.scheduledHours} h scheduled is ${cmp.hoursPct}% of the ${input.weekBudget.hours} h budget. Check coverage.` })
+      out.push({ tone: 'info', kind: 'budget', title: input.actualThrough ? 'Hours are under budget' : 'Scheduled hours are under budget', text: `${totals.scheduledHours} h ${basis} is ${cmp.hoursPct}% of the ${input.weekBudget.hours} h budget. Check coverage.` })
     }
     if (cmp.dollarsColor === 'red') {
       out.push({ tone: 'high', kind: 'budget', title: 'Labor cost is over budget', text: `$${totals.laborDollars.toFixed(2)} is ${cmp.dollarsPct}% of the $${input.weekBudget.dollars.toFixed(2)} budget.` })

@@ -203,6 +203,7 @@ function parseSettings(row: Row | undefined, holidays: HolidayRule[]): { setting
     stayLateToleranceMin: n(['Stay Late Tolerance Minutes'], S.stayLateToleranceMin),
     matchWindowMin: n(['Match Window Minutes'], S.matchWindowMin),
     noShowAfterMin: n(['No Show Minutes'], S.noShowAfterMin),
+    missedOutAfterMin: n(['Missed Clock Out Minutes', 'Missed Clock-out Minutes'], S.missedOutAfterMin),
     maxShiftHours: n(['Max Shift Hours'], S.maxShiftHours),
     offlineGapMin: n(['Offline Gap Minutes'], S.offlineGapMin),
     evening: { startMin: minutesOf(text(d, 'Evening Start')) ?? S.evening.startMin, endMin: minutesOf(text(d, 'Evening End')) ?? S.evening.endMin },

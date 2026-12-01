@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
+import { AttendancePanel } from '../components/AttendancePanel.tsx'
 import { SignOffDialog } from '../components/SignOffDialog.tsx'
 import { TimecardGrid } from '../components/TimecardGrid.tsx'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
@@ -328,6 +329,8 @@ export function Timecards() {
           {notice.text}
         </p>
       )}
+
+      <AttendancePanel data={data} onDone={() => setReloadKey((n) => n + 1)} />
 
       <div class="sch-cards" aria-label="Pay period at a glance">
         {cards6.map((c) => (

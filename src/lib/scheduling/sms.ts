@@ -12,7 +12,7 @@
 import { dayOfWeek } from './calc.ts'
 import type { Shift } from './types.ts'
 
-export type TemplateKey = 'offer' | 'filled' | 'already_filled' | 'confirmed' | 'help' | 'stop_ack' | 'start_ack'
+export type TemplateKey = 'offer' | 'filled' | 'already_filled' | 'confirmed' | 'help' | 'stop_ack' | 'start_ack' | 'missed_clock_out' | 'no_show_alert'
 
 export interface OutboundMessage {
   to: string

@@ -22,6 +22,10 @@ import type { ResidentToWatch } from '../lib/residentWarnings.ts'
 import { GqlError } from '../lib/gql.ts'
 import { fetchScheduleData } from '../lib/scheduleData.ts'
 import { buildStaffingToday } from '../lib/scheduling/today.ts'
+import { laborSnapshot } from '../lib/timekeeping/actuals.ts'
+import type { LaborSnapshot } from '../lib/timekeeping/actuals.ts'
+import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
+import { onTheClock } from '../lib/timekeeping/punchrules.ts'
 import type { StaffingToday } from '../lib/scheduling/today.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './Dashboard.css'
@@ -106,6 +110,30 @@ export function Dashboard() {
   const [overnightVisible, setOvernightVisible] = useState(true)
   const [realData, setRealData] = useState<RealDataState>({ status: 'loading' })
   const [staffingState, setStaffingState] = useState<StaffingState>({ status: 'loading' })
+  const [labor, setLabor] = useState<{ snap: LaborSnapshot; onClock: number; period: string } | null>(null)
+
+  // Labor numbers come from the same timecards as the Timecards screen: overtime, care hours per resident day, call-offs, no-shows.
+  useEffect(() => {
+    let cancelled = false
+    fetchTimekeepingData()
+      .then((tk) => {
+        if (cancelled) return
+        const today = localToday()
+        const period = tk.periods.find((p) => today >= p.start && today <= p.end) ?? tk.periods[tk.periods.length - 1]
+        if (!period) return
+        const yesterday = new Date(`${today}T12:00:00`)
+        yesterday.setDate(yesterday.getDate() - 1)
+        const y = `${yesterday.getFullYear()}-${String(yesterday.getMonth() + 1).padStart(2, '0')}-${String(yesterday.getDate()).padStart(2, '0')}`
+        const through = period.end < y ? period.end : y
+        if (through < period.start) return
+        const { cards } = computePeriod(tk, period.start, period.end, nowMinutes())
+        setLabor({ snap: laborSnapshot({ cards, periodStart: period.start, through, census: tk.schedule.census }), onClock: onTheClock(tk.effectivePunches, nowMinutes(), tk.settings.maxShiftHours).length, period: `${period.start.slice(5).replace('-', '/')} – ${period.end.slice(5).replace('-', '/')}` })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // "Staffing today" comes from the Staffing Calendar (same numbers as the Staff schedule screen).
   useEffect(() => {
@@ -556,6 +584,35 @@ export function Dashboard() {
                 <span class="mh-stat-label">Certifications expire in 30 days</span>
               </div>
             </div>
+            {labor && (
+              <>
+                <p class="mh-text-secondary" style="margin: 12px 0 4px">
+                  Labor, pay period {labor.period} (through yesterday, from timecards)
+                </p>
+                <div class="mh-stat-row">
+                  <div class="mh-stat">
+                    <span class="mh-stat-value">{labor.snap.overtimePct}%</span>
+                    <span class="mh-stat-label">Overtime ({labor.snap.overtimeHours} h)</span>
+                  </div>
+                  <div class="mh-stat">
+                    <span class="mh-stat-value">{labor.snap.careHoursPerResidentDay ?? '—'}</span>
+                    <span class="mh-stat-label">Care hours per resident day</span>
+                  </div>
+                  <div class="mh-stat">
+                    <span class="mh-stat-value">{labor.snap.callOffs}</span>
+                    <span class="mh-stat-label">Call-offs</span>
+                  </div>
+                  <div class="mh-stat">
+                    <span class="mh-stat-value">{labor.snap.noShows}</span>
+                    <span class="mh-stat-label">No-shows</span>
+                  </div>
+                  <div class="mh-stat">
+                    <span class="mh-stat-value">{labor.onClock}</span>
+                    <span class="mh-stat-label">On the clock now</span>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
 
