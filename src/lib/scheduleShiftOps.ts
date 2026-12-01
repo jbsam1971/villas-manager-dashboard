@@ -248,7 +248,7 @@ export interface MoveResult {
  * Saves a planned move (see scheduling/move.ts): new day and/or person, and the Weekend pay tag if the day changed. The
  * version check refuses the save if the shift changed since it was read. The change is written to the Shift Change Log.
  */
-export async function moveShift(args: { plan: MovePlan; original: Shift; fromName: string | null; toName: string; changedBy: string }): Promise<MoveResult> {
+export async function moveShift(args: { plan: MovePlan; original: Shift; fromName: string | null; toName: string | null; changedBy: string }): Promise<MoveResult> {
   const { plan, original } = args
   const diffsChanged = plan.moved.differentialTypes.join('|') !== original.differentialTypes.join('|')
   const version = await saveWithVersion(original.id, placementValues(plan.moved, args.toName, diffsChanged), original.version)

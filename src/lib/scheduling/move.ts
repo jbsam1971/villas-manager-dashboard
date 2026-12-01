@@ -22,12 +22,12 @@ export interface MoveContext extends CandidateContext {
 
 export interface MoveRequest {
   shift: Shift
-  /** The person who should work it after the move (the same person for a plain change of day). */
-  toEmployeeId: string
+  /** The person who should work it after the move (the same person for a plain change of day); null drops it on the Open shifts row. */
+  toEmployeeId: string | null
   toDate: string
 }
 
-export type MoveKind = 'same' | 'change_day' | 'change_person' | 'change_both' | 'assign_open'
+export type MoveKind = 'same' | 'change_day' | 'change_person' | 'change_both' | 'assign_open' | 'release'
 
 export interface MovePlan {
   kind: MoveKind
@@ -86,17 +86,19 @@ export function planMove(req: MoveRequest, ctx: MoveContext): MovePlan {
   const isOpen = shift.employeeId === null
   const sameDate = req.toDate === shift.date
   const samePerson = req.toEmployeeId === shift.employeeId
-  const kind: MoveKind = isOpen ? 'assign_open' : sameDate && samePerson ? 'same' : samePerson ? 'change_day' : sameDate ? 'change_person' : 'change_both'
+  const toOpen = req.toEmployeeId === null
+  // Open -> open is only a change of day; scheduled -> open releases the shift; open -> person assigns it.
+  const kind: MoveKind = isOpen && toOpen ? (sameDate ? 'same' : 'change_day') : isOpen ? 'assign_open' : toOpen ? 'release' : sameDate && samePerson ? 'same' : samePerson ? 'change_day' : sameDate ? 'change_person' : 'change_both'
 
-  const to = ctx.employees.find((e) => e.id === req.toEmployeeId) ?? null
+  const to = req.toEmployeeId ? ctx.employees.find((e) => e.id === req.toEmployeeId) ?? null : null
   const from = ctx.employees.find((e) => e.id === shift.employeeId) ?? null
   const moved: Shift = {
     ...shift,
     date: req.toDate,
     employeeId: req.toEmployeeId,
-    status: isOpen ? 'filled' : shift.status,
+    status: toOpen ? (isOpen ? shift.status : 'open') : isOpen ? 'filled' : shift.status,
     differentialTypes: differentialsForDate(shift.differentialTypes, req.toDate),
-    isSameDay: isOpen && !sameDate ? req.toDate === ctx.today : shift.isSameDay,
+    isSameDay: (isOpen || toOpen) && !sameDate ? req.toDate === ctx.today : shift.isSameDay,
   }
   const plan: MovePlan = { kind, noop: kind === 'same', blockers: [], warnings: [], moved, costDelta: 0, overtimeDelta: 0, summary: '' }
   if (plan.noop) return plan
@@ -106,7 +108,8 @@ export function planMove(req: MoveRequest, ctx: MoveContext): MovePlan {
   const nowAbs = startMinute(ctx.today, ctx.nowMin)
   if (startMinute(shift.date, shift.startMin) <= nowAbs) plan.blockers.push('This shift has already started or passed. Hours that were worked come from the timecards, so they cannot be moved here.')
   if (req.toDate < ctx.today || startMinute(req.toDate, shift.startMin) <= nowAbs) plan.blockers.push('A shift cannot be moved to a time that has already started or passed.')
-  if (!to) plan.blockers.push('That person was not found.')
+  if (!to && !toOpen) plan.blockers.push('That person was not found.')
+  if (kind === 'release') plan.warnings.push(`${from?.name ?? 'The person'} will no longer be scheduled for it, and the shift becomes open until someone takes it.`)
 
   // ---- the person-level rules (the same ones the Fill panel uses)
   if (to) {
@@ -142,7 +145,9 @@ export function planMove(req: MoveRequest, ctx: MoveContext): MovePlan {
 
   const what = `${clockLabel(shift.startMin)}–${clockLabel(shift.endMin)} ${shift.positionId} shift`
   const parts: string[] = []
-  if (kind === 'assign_open') parts.push(`Give the open ${what} on ${dayLabel(shift.date)} to ${to?.name ?? 'this person'}${sameDate ? '' : `, moved to ${dayLabel(req.toDate)}`}`)
+  if (kind === 'release') parts.push(`Release ${from?.name ?? 'the'}${from ? "'s" : ''} ${what} on ${dayLabel(shift.date)} to open${sameDate ? '' : `, on ${dayLabel(req.toDate)}`}`)
+  else if (kind === 'change_day' && isOpen) parts.push(`Move the open ${what} from ${dayLabel(shift.date)} to ${dayLabel(req.toDate)}`)
+  else if (kind === 'assign_open') parts.push(`Give the open ${what} on ${dayLabel(shift.date)} to ${to?.name ?? 'this person'}${sameDate ? '' : `, moved to ${dayLabel(req.toDate)}`}`)
   else {
     parts.push(`Move ${from?.name ?? 'the'}${from ? "'s" : ''} ${what}`)
     if (!sameDate) parts.push(`from ${dayLabel(shift.date)} to ${dayLabel(req.toDate)}`)

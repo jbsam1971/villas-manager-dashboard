@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { fetchScheduleData } from '../lib/scheduleData.ts'
 import type { ScheduleData } from '../lib/scheduleData.ts'
-import { fetchAllMessages, simulatedPhones } from '../lib/scheduleWrite.ts'
+import { fetchAllMessages, phonesFor } from '../lib/scheduleWrite.ts'
 import type { MessageEntry } from '../lib/scheduling/offers.ts'
 import { FakeProvider, clockLabel } from '../lib/scheduling/sms.ts'
 import { GqlError } from '../lib/gql.ts'
@@ -57,7 +57,7 @@ export function StaffTexting() {
   }
 
   const t = data.texting
-  const phones = simulatedPhones(data.employees.map((e) => e.id))
+  const phones = phonesFor(data.employees)
   const optedIn = data.employees.filter((e) => e.smsOptIn).length
   const out = messages.filter((m) => m.direction === 'out')
   const inbound = messages.filter((m) => m.direction === 'in')

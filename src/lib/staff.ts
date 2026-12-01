@@ -72,6 +72,7 @@ const EMPLOYMENT_FIELDS = [
   '1000101___3758685', // OK to Send Text Messages
   '1000101___3758686', // Consent Source
   '1000101___3758687', // Consent Date
+  '1000101___3759429', // Mobile Phone
 ]
 
 const PAY_HISTORY_FIELDS = ['1000101___3758689', '1000101___3758690', '1000101___3758691', '1000101___3758692', '1000101___3758693']
@@ -106,6 +107,9 @@ const SHIFT_FIELDS = ['1000101___312815', '1000101___312777', '1000101___312816'
 // ---------------------------------------------------------------- plumbing
 
 interface Row {
+  /** The form entry's own id and version (needed to save a change to it). */
+  entryId: string
+  entryVersion: number
   recordId: string
   /** The platform record's own id (what the schedule and PIN service use to identify a person); `recordId` is the base entry id used to join forms. */
   staffRecordId: string
@@ -117,6 +121,8 @@ interface RowsResponse {
   formEntries: {
     rows: Array<{
       formEntry: {
+        id: string
+        rowVersion: number
         displayName: string
         record: { id: string; baseEntry: { topId: string } } | null
         data: FormEntryDataItem[]
@@ -132,6 +138,8 @@ const ROWS_QUERY = `
       totalSize
       rows {
         formEntry {
+          id
+          rowVersion
           displayName
           record { id baseEntry { topId } }
           data(fields: $fields) { name value valueAsString }
@@ -144,6 +152,8 @@ const ROWS_QUERY = `
 async function fetchRows(formId: string, fields: string[], unitId: string | null = DEMO_UNIT_ID): Promise<Row[]> {
   const rows = await fetchAllPages<StaffRowResult>(ROWS_QUERY, { formId, unitId, fields })
   return rows.map((r) => ({
+    entryId: r.formEntry.id,
+    entryVersion: r.formEntry.rowVersion,
     recordId: r.formEntry.record?.baseEntry.topId ?? '',
     staffRecordId: r.formEntry.record?.id ?? '',
     displayName: r.formEntry.displayName,
@@ -268,6 +278,10 @@ export interface Employee {
   emergencyName: string | null
   emergencyRelationship: string | null
   emergencyPhone: string | null
+  /** The staff member's own mobile number, used for texts. */
+  mobilePhone: string | null
+  /** The Employment Information entry that holds it (id and version), so the number can be saved. */
+  employmentEntry: { id: string; version: number }
   textsOk: boolean | null
   consentSource: string | null
   consentDate: Date | null
@@ -340,6 +354,8 @@ export async function fetchEmployees(): Promise<Employee[]> {
         emergencyName: text(d, 'Name', 'Emergency Contact Name'),
         emergencyRelationship: text(d, 'Relationship', 'Emergency Contact Relationship'),
         emergencyPhone: text(d, 'Phone', 'Emergency Contact Phone'),
+        mobilePhone: text(d, 'Mobile Phone'),
+        employmentEntry: { id: r.entryId, version: r.entryVersion },
         textsOk: flag(d, 'OK to Send Text Messages', 'Texts OK'),
         consentSource: text(d, 'Consent Source', 'Text Consent Source'),
         consentDate: parseDate(text(d, 'Consent Date', 'Text Consent Date')),

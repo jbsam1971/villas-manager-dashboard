@@ -6,7 +6,7 @@ import type { MessageEntry, Offer, OfferDeps, ReplyOutcome } from '../lib/schedu
 import { FakeProvider, clockLabel, isQuietHours, shiftLabel } from '../lib/scheduling/sms.ts'
 import type { Shift } from '../lib/scheduling/types.ts'
 import type { ScheduleData } from '../lib/scheduleData.ts'
-import { fetchOffers, liveDeps, simulatedPhones } from '../lib/scheduleWrite.ts'
+import { fetchOffers, liveDeps, phonesFor } from '../lib/scheduleWrite.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 
@@ -85,7 +85,7 @@ export function FillShiftPanel({ data, shift, onClose, onChanged }: Props) {
 
   const nameOf = (id: string) => data.employees.find((e) => e.id === id)?.name ?? id
   // Staff records hold no mobile number yet, so the simulation gives each person a made-up 555 number.
-  const phones = useMemo(() => simulatedPhones(data.employees.map((e) => e.id)), [data.employees])
+  const phones = useMemo(() => phonesFor(data.employees), [data.employees])
 
   const ctx: CandidateContext = useMemo(
     () => ({

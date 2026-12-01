@@ -29,7 +29,7 @@ interface PendingMove {
   plan: MovePlan
   original: Shift
   fromName: string | null
-  toName: string
+  toName: string | null
 }
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; code?: string } | { status: 'ready'; data: ScheduleData }
@@ -143,7 +143,7 @@ export function StaffSchedule() {
   const [dragId, setDragId] = useState<string | null>(null)
   const [hover, setHover] = useState<{ empId: string; date: string } | null>(null)
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
-  const [lastMove, setLastMove] = useState<{ original: Shift; originalName: string | null; currentName: string; savedVersion: number } | null>(null)
+  const [lastMove, setLastMove] = useState<{ original: Shift; originalName: string | null; currentName: string | null; savedVersion: number } | null>(null)
   // Timecards and punches: days that have passed show what was really worked, not what was scheduled. Optional: if they
   // cannot be read the page falls back to the schedule alone.
   const [tk, setTk] = useState<TimekeepingData | null>(null)
@@ -311,7 +311,7 @@ export function StaffSchedule() {
   })
   const canDrag = (s: Shift) => !busy && ['scheduled', 'filled', 'open', 'offered'].includes(s.status) && (s.date > today || (s.date === today && s.startMin > new Date().getHours() * 60 + new Date().getMinutes()))
   const draggedShift = dragId ? data.shifts.find((s) => s.id === dragId) ?? null : null
-  const hoverPlan = draggedShift && hover ? planMove({ shift: draggedShift, toEmployeeId: hover.empId, toDate: hover.date }, moveContext()) : null
+  const hoverPlan = draggedShift && hover ? planMove({ shift: draggedShift, toEmployeeId: hover.empId || null, toDate: hover.date }, moveContext()) : null
   const dragProps = (s: Shift): DragProps | undefined =>
     canDrag(s)
       ? {
@@ -346,7 +346,7 @@ export function StaffSchedule() {
     })
   }
   /** One path for a drop and for the Move form: refuse, ask for confirmation, or just do it. */
-  const requestMove = (shift: Shift, toEmployeeId: string, toDate: string) => {
+  const requestMove = (shift: Shift, toEmployeeId: string | null, toDate: string) => {
     const plan = planMove({ shift, toEmployeeId, toDate }, moveContext())
     if (plan.noop) return
     setNotice(null)
@@ -357,7 +357,7 @@ export function StaffSchedule() {
       return
     }
     setProblem(null)
-    const req: PendingMove = { plan, original: shift, fromName: shift.employeeId ? nameOf(shift.employeeId) : null, toName: nameOf(toEmployeeId) }
+    const req: PendingMove = { plan, original: shift, fromName: shift.employeeId ? nameOf(shift.employeeId) : null, toName: toEmployeeId ? nameOf(toEmployeeId) : null }
     if (needsConfirm(plan)) setPendingMove(req)
     else void performMove(req)
   }
@@ -394,7 +394,7 @@ export function StaffSchedule() {
       const shift = draggedShift
       setDragId(null)
       setHover(null)
-      if (shift) requestMove(shift, empId, date)
+      if (shift) requestMove(shift, empId || null, date)
     },
   })
   const periodLabel = mode === 'month' ? new Date(`${activeMonth}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : mode === 'day' ? new Date(`${activeDay}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : `week of ${rangeLabel(weekStart)}`
@@ -455,7 +455,7 @@ export function StaffSchedule() {
       {problem && <p class="staff-error">{problem}</p>}
       {draggedShift && (
         <p class={`staff-attn sch-dragbar ${hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers.length > 0 ? 'staff-attn-high' : hoverPlan.warnings.length > 0 ? 'staff-attn-warn' : 'staff-attn-info') : 'staff-attn-info'}`} role="status">
-          {hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers[0] ?? (hoverPlan.warnings.length > 0 ? `Allowed, but you will be asked to confirm: ${hoverPlan.warnings[0]}` : `Drop to ${draggedShift.employeeId ? 'move' : 'assign'} it here.`)) : 'Drag the shift onto another day or another person.'}
+          {hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers[0] ?? (hoverPlan.warnings.length > 0 ? `Allowed, but you will be asked to confirm: ${hoverPlan.warnings[0]}` : `Drop to ${hoverPlan.kind === 'release' ? 'release it to open' : hoverPlan.kind === 'assign_open' ? 'assign it' : 'move it'} here.`)) : 'Drag the shift onto another day or another person.'}
         </p>
       )}
       {pendingMove && (
@@ -588,7 +588,7 @@ export function StaffSchedule() {
                     <span class="staff-sub">{open.length === 0 ? 'None' : `${open.length} to fill`}</span>
                   </div>
                   {days.map((d) => (
-                    <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}`} role="cell">
+                    <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass('', d)}`} role="cell" {...dropHandlers('', d)}>
                       {open
                         .filter((s) => s.date === d)
                         .map((s) => (

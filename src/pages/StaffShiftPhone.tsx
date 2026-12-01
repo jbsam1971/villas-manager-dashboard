@@ -5,7 +5,7 @@ import { rankCandidates } from '../lib/scheduling/candidates.ts'
 import { handleReply } from '../lib/scheduling/offers.ts'
 import type { MessageEntry, Offer } from '../lib/scheduling/offers.ts'
 import { FakeProvider, shiftLabel } from '../lib/scheduling/sms.ts'
-import { fetchMessages, fetchOffers, fetchOffersFor, liveDeps, simulatedPhones } from '../lib/scheduleWrite.ts'
+import { fetchMessages, fetchOffers, fetchOffersFor, liveDeps, phonesFor } from '../lib/scheduleWrite.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
@@ -85,7 +85,7 @@ export function StaffShiftPhone() {
   }
 
   const me = data.employees.find((e) => e.id === selected)
-  const phones = simulatedPhones(data.employees.map((e) => e.id))
+  const phones = phonesFor(data.employees)
   const nameOf = (id: string) => data.employees.find((e) => e.id === id)?.name ?? id
   const today = localToday()
 

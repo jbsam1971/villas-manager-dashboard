@@ -7,7 +7,7 @@ import { planOffers, sendOffers } from '../scheduling/offers.ts'
 import { FakeProvider, isQuietHours } from '../scheduling/sms.ts'
 import { fetchScheduleData } from '../scheduleData.ts'
 import { startNoShowCoverage } from '../scheduleShiftOps.ts'
-import { createRow, liveDeps, simulatedPhones } from '../scheduleWrite.ts'
+import { createRow, liveDeps, phonesFor } from '../scheduleWrite.ts'
 import { text } from '../staff.ts'
 import { fetchTimekeepingData, nowMinutes, readRows } from './data.ts'
 import { FIELD, FORM, OPTION } from './forms.ts'
@@ -33,7 +33,7 @@ export async function runLiveAttendanceJobs(asOf?: number): Promise<JobReport> {
   const now = asOf ?? nowMinutes()
   const today = new Date(now * 60_000).toISOString().slice(0, 10)
   const provider = new FakeProvider()
-  const phones = simulatedPhones(data.employees.map((e) => e.id))
+  const phones = phonesFor(data.employees)
   const nameOf = (id: string) => data.employees.find((e) => e.id === id)?.name ?? id
   const supervisor = data.employees.find((e) => e.name === DEMO_SUPERVISOR.name)
   const optedOut = new Set<string>()

@@ -512,3 +512,71 @@ a.staff-row:hover {
     grid-template-columns: 1fr;
   }
 }
+
+/* Onboarding and documents */
+.staff-cols-onb {
+  grid-template-columns: minmax(180px, 1.6fr) 110px 110px 1.3fr 1.6fr;
+}
+
+.staff-cols-doc {
+  grid-template-columns: minmax(200px, 1.8fr) 110px 1fr 120px 1.4fr;
+}
+
+.onb-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ink-100);
+  overflow: hidden;
+  margin-bottom: 12px;
+}
+
+.onb-bar-fill {
+  height: 100%;
+  background: var(--blu-500, #1267ff);
+}
+
+.onb-bar-done {
+  background: var(--db-status-ok-ink);
+}
+
+.onb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.onb-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--ink-100);
+}
+
+.onb-form select,
+.onb-form input[type='text'],
+.onb-form input[type='date'] {
+  min-height: 40px;
+  padding: 4px 8px;
+  font: inherit;
+}
+
+.onb-form input[type='text'] {
+  min-width: 220px;
+}
+
+.onb-phone {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.onb-phone input {
+  min-height: 36px;
+  padding: 4px 8px;
+  font: inherit;
+  width: 170px;
+}

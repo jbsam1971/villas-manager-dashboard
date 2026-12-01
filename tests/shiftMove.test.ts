@@ -233,6 +233,41 @@ test('moving into the next pay week counts both weeks (overtime moves with it)',
   assert.match(p.warnings.join(' '), /adds 8 hours of overtime/)
 })
 
+test('dropping a scheduled shift on the Open shifts row releases it: no person, status open, always asks first', () => {
+  const s = shift()
+  const p = planMove({ shift: s, toEmployeeId: null, toDate: TUE }, context({ shifts: [s] }))
+  assert.equal(p.kind, 'release')
+  assert.deepEqual(p.blockers, [])
+  assert.equal(p.moved.employeeId, null)
+  assert.equal(p.moved.status, 'open')
+  assert.equal(needsConfirm(p), true)
+  assert.match(p.warnings.join(' '), /ana will no longer be scheduled/i)
+  assert.match(p.summary, /Release ana's 6a–2p CNA shift/)
+  assert.ok(p.costDelta < 0, 'the hours stop costing money while the shift is open')
+})
+
+test('releasing to a different day moves it and marks a same-day open shift', () => {
+  const s = shift({ date: WED })
+  const p = planMove({ shift: s, toEmployeeId: null, toDate: '2026-11-22' }, context({ shifts: [s], nowMin: 5 * 60 }))
+  assert.equal(p.kind, 'release')
+  assert.equal(p.moved.date, '2026-11-22')
+  assert.equal(p.moved.isSameDay, true)
+})
+
+test('a started shift cannot be released, and an open shift dropped on another day stays open', () => {
+  const started = shift({ date: '2026-11-22', startMin: 6 * 60 })
+  assert.match(planMove({ shift: started, toEmployeeId: null, toDate: MON }, context({ shifts: [started] })).blockers.join(' '), /already started or passed/)
+  const open = shift({ employeeId: null, status: 'open', date: TUE })
+  const same = planMove({ shift: open, toEmployeeId: null, toDate: TUE }, context({ shifts: [open] }))
+  assert.equal(same.noop, true)
+  const other = planMove({ shift: open, toEmployeeId: null, toDate: WED }, context({ shifts: [open] }))
+  assert.equal(other.kind, 'change_day')
+  assert.equal(other.moved.status, 'open')
+  assert.equal(other.moved.employeeId, null)
+  assert.deepEqual(other.blockers, [])
+  assert.match(other.summary, /Move the open 6a–2p CNA shift from/)
+})
+
 test('an unknown person is refused', () => {
   const s = shift()
   const p = move(s, 'nobody', TUE, context({ shifts: [s] }))

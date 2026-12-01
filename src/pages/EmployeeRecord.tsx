@@ -7,6 +7,10 @@ import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { TimecardGrid } from '../components/TimecardGrid.tsx'
+import { DocumentsTab, OnboardingTab, PhoneEditor } from '../components/StaffOnboarding.tsx'
+import { onboardingAttention, summarizeOnboarding } from '../lib/onboarding.ts'
+import type { EmployeeDocument, OnboardingTask } from '../lib/onboarding.ts'
+import { fetchDocuments, fetchOnboarding } from '../lib/staffOnboardingData.ts'
 import { ledgerBalance, parseLog } from '../lib/timekeeping/approvals.ts'
 import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
 import type { PeriodCards, TimekeepingData } from '../lib/timekeeping/data.ts'
@@ -82,8 +86,23 @@ function Empty({ children }: { children: ComponentChildren }) {
   return <p class="staff-muted">{children}</p>
 }
 
-function OverviewTab({ d, go }: { d: EmployeeDetail; go: (t: TabId) => void }) {
+function OverviewTab({ d, go, onChanged }: { d: EmployeeDetail; go: (t: TabId) => void; onChanged: () => void }) {
   const e = d.employee
+  // Onboarding and documents are read on the side: if they cannot be read (no HR permission) the overview simply leaves them out.
+  const [hr, setHr] = useState<{ tasks: OnboardingTask[]; docs: EmployeeDocument[] } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    Promise.all([fetchOnboarding(e.recordId), fetchDocuments(e.recordId)])
+      .then(([tasks, docs]) => !cancelled && setHr({ tasks, docs }))
+      .catch(() => !cancelled && setHr(null))
+    return () => {
+      cancelled = true
+    }
+  }, [e.recordId])
+  const todayIso = (() => {
+    const t = new Date()
+    return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+  })()
   const credCount = d.credentials.ok ? d.credentials.data.held.length : null
   const credOk = d.credentials.ok ? d.credentials.data.held.filter((c) => c.status === 'current').length : null
   const hours = d.timecards.ok ? d.timecards.data.reduce((sum, t) => sum + (t.hours ?? 0), 0) : null
@@ -97,6 +116,11 @@ function OverviewTab({ d, go }: { d: EmployeeDetail; go: (t: TabId) => void }) {
     { k: 'Time off', v: `${pending} waiting`, sub: pending ? 'Request needs approval' : 'Nothing pending', tone: pending ? 'staff-chip-warn' : 'staff-chip-ok', tab: 'off' },
     { k: 'Exclusion list check', v: lastCheck?.run ? formatDate(lastCheck.run) : 'None on file', sub: lastCheck?.result ?? 'Run the monthly check', tone: /clear/i.test(lastCheck?.result ?? '') ? 'staff-chip-ok' : 'staff-chip-warn', tab: 'creds' },
   ]
+  if (hr && hr.tasks.length > 0) {
+    const s = summarizeOnboarding(hr.tasks, todayIso)
+    cards.push({ k: 'Onboarding', v: `${s.finished} of ${s.total} done`, sub: s.overdue ? `${s.overdue} overdue` : s.complete ? 'Complete' : 'On track', tone: s.overdue ? 'staff-chip-high' : 'staff-chip-ok', tab: 'onboarding' })
+  }
+  const attention = [...d.attention, ...(hr ? onboardingAttention(hr.tasks, hr.docs, todayIso) : [])]
 
   return (
     <div class="staff-grid" style="flex-direction: column; align-items: stretch">
@@ -113,11 +137,11 @@ function OverviewTab({ d, go }: { d: EmployeeDetail; go: (t: TabId) => void }) {
       </div>
       <div class="staff-grid">
         <Panel title="Needs attention">
-          {d.attention.length === 0 ? (
+          {attention.length === 0 ? (
             <Empty>Nothing needs attention.</Empty>
           ) : (
             <div style="display: flex; flex-direction: column; gap: 8px">
-              {d.attention.map((a, i) => (
+              {attention.map((a, i) => (
                 <div key={i} class={`staff-attn staff-attn-${a.tone}`}>
                   <b>{a.title}</b>
                   <span>{a.text}</span>
@@ -130,6 +154,8 @@ function OverviewTab({ d, go }: { d: EmployeeDetail; go: (t: TabId) => void }) {
           <dl class="staff-kv">
             <dt>Email</dt>
             <dd><Dash value={e.email} /></dd>
+            <dt>Mobile phone</dt>
+            <dd><PhoneEditor key={e.mobilePhone ?? ''} employee={e} onSaved={onChanged} /></dd>
             <dt>Emergency contact</dt>
             <dd>{e.emergencyName ? `${e.emergencyName}${e.emergencyRelationship ? ` · ${e.emergencyRelationship}` : ''}${e.emergencyPhone ? ` · ${e.emergencyPhone}` : ''}` : '—'}</dd>
             <dt>Text messages</dt>
@@ -517,22 +543,15 @@ function PerformanceTab({ d }: { d: EmployeeDetail }) {
   )
 }
 
-function ComingTab({ title, body }: { title: string; body: string }) {
-  return (
-    <Panel title={title}>
-      <Empty>{body}</Empty>
-    </Panel>
-  )
-}
-
 export function EmployeeRecord({ id }: { id?: string }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [tab, setTab] = useState<TabId>('overview')
+  const [reloadKey, setReloadKey] = useState(0)
   const recordId = id ? decodeURIComponent(id) : ''
 
   useEffect(() => {
     let cancelled = false
-    setState({ status: 'loading' })
+    if (reloadKey === 0) setState({ status: 'loading' })
     fetchEmployeeDetail(recordId)
       .then((detail) => {
         if (cancelled) return
@@ -549,7 +568,7 @@ export function EmployeeRecord({ id }: { id?: string }) {
     return () => {
       cancelled = true
     }
-  }, [recordId])
+  }, [recordId, reloadKey])
 
   if (state.status === 'loading') {
     return (
@@ -628,14 +647,14 @@ export function EmployeeRecord({ id }: { id?: string }) {
         ))}
       </div>
 
-      {tab === 'overview' && <OverviewTab d={d} go={setTab} />}
+      {tab === 'overview' && <OverviewTab d={d} go={setTab} onChanged={() => setReloadKey((n) => n + 1)} />}
       {tab === 'pay' && <PayTab d={d} />}
       {tab === 'creds' && <CredsTab d={d} />}
       {tab === 'time' && <TimeAttendanceTab d={d} />}
       {tab === 'off' && <TimeOffTab d={d} />}
       {tab === 'performance' && <PerformanceTab d={d} />}
-      {tab === 'onboarding' && <ComingTab title="Onboarding" body="An onboarding checklist isn't set up in this community yet. It will list offer letter, background check, I-9 and W-4, handbook, orientation and competency check-off." />}
-      {tab === 'documents' && <ComingTab title="Documents" body="Employee documents (offer letter, I-9, W-4, certificates) will be listed here with who can see each one. The upload and signature form isn't set up yet." />}
+      {tab === 'onboarding' && <OnboardingTab employee={e} />}
+      {tab === 'documents' && <DocumentsTab employee={e} />}
 
       <p class="staff-note">The same employee record feeds the staff schedule, the time clock, eMAR sign-in rights and the signature key on MAR reports.</p>
     </div>

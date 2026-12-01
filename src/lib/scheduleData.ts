@@ -148,6 +148,8 @@ export interface SchedEmployee extends Employee {
   /** The HR base-entry id the employee pages are addressed by (`/staff/:recordId`). */
   recordId: string
   payrollId: string | null
+  /** Mobile number from the staff record (null until HR enters one). */
+  mobilePhone: string | null
   position: string
   payTypeLabel: string
   rateLabel: string
@@ -308,6 +310,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
         positionIds: [position, ...(COVERS[position] ?? [])],
         recordId: e.recordId,
         payrollId: e.payrollId,
+        mobilePhone: e.mobilePhone,
         position,
         flsa: exempt ? 'exempt' : 'non_exempt',
         employmentType: type,

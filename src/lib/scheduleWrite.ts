@@ -307,9 +307,15 @@ export function fetchAllMessages(): Promise<MessageEntry[]> {
   return readMessages(() => true)
 }
 
-/** Made-up 555 numbers for the simulation (staff records hold no mobile number yet), the same for every screen. */
+/** Made-up 555 numbers for the simulation, used only for a person whose staff record has no mobile number, the same for every screen. */
 export function simulatedPhones(employeeIds: string[]): Record<string, string> {
   return Object.fromEntries(employeeIds.map((id, i) => [id, `(406) 555-${String(200 + i).padStart(4, '0')}`]))
+}
+
+/** Each person's number for texting: the mobile number on their staff record, or a made-up 555 number until HR enters one. */
+export function phonesFor(employees: Array<{ id: string; mobilePhone?: string | null }>): Record<string, string> {
+  const fake = simulatedPhones(employees.map((e) => e.id))
+  return Object.fromEntries(employees.map((e) => [e.id, e.mobilePhone?.trim() || fake[e.id]]))
 }
 
 /** Builds the dependencies for the live offer flow. */
