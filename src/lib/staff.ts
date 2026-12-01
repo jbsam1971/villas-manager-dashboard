@@ -430,6 +430,25 @@ export interface AvailabilityDay {
   notes: string | null
 }
 
+const WEEKDAY_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+/** Availability in weekday order (Monday first), with an identical repeated row shown once. */
+export function tidyAvailability(rows: AvailabilityDay[]): AvailabilityDay[] {
+  const rank = (d: string | null) => {
+    const i = WEEKDAY_ORDER.indexOf((d ?? '').toLowerCase())
+    return i < 0 ? 99 : i
+  }
+  const seen = new Set<string>()
+  return rows
+    .filter((r) => {
+      const key = [r.day, r.shifts, r.maxHours, r.notes].join('|').toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+    .sort((x, y) => rank(x.day) - rank(y.day))
+}
+
 export interface ExclusionCheck {
   run: Date | null
   sources: string | null
@@ -577,13 +596,15 @@ export async function fetchEmployeeDetail(recordId: string): Promise<EmployeeDet
         ),
       ),
       section(async () =>
-        mine(await fetchRows(AVAILABILITY_FORM, AVAILABILITY_FIELDS), recordId).map(
-          (r): AvailabilityDay => ({
-            day: text(r.data, 'Day of Week'),
-            shifts: text(r.data, 'Shift Types Allowed'),
-            maxHours: num(r.data, 'Max Hours Per Week'),
-            notes: text(r.data, 'Notes'),
-          }),
+        tidyAvailability(
+          mine(await fetchRows(AVAILABILITY_FORM, AVAILABILITY_FIELDS), recordId).map(
+            (r): AvailabilityDay => ({
+              day: text(r.data, 'Day of Week'),
+              shifts: text(r.data, 'Shift Types Allowed'),
+              maxHours: num(r.data, 'Max Hours Per Week'),
+              notes: text(r.data, 'Notes'),
+            }),
+          ),
         ),
       ),
       section(async () =>

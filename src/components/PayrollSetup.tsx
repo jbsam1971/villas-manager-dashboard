@@ -33,8 +33,8 @@ export function PayrollSetup({ setup, tk, cards, onSaved, onNotice }: Props) {
   const preview = useMemo(() => {
     try {
       const snapshot = usingSample
-        ? sampleSnapshot('The Villas')
-        : buildSnapshot({ community: 'The Villas', period: { id: 'preview', start: tk.periods[0]?.start ?? '2026-11-15', end: tk.periods[0]?.end ?? '2026-11-28', status: 'open' }, takenAt: 0, cards: approved, adjustments: [], payrollIds: {} })
+        ? sampleSnapshot(tk.schedule.communityName)
+        : buildSnapshot({ community: tk.schedule.communityName, period: { id: 'preview', start: tk.periods[0]?.start ?? '2026-11-15', end: tk.periods[0]?.end ?? '2026-11-28', status: 'open' }, takenAt: 0, cards: approved, adjustments: [], payrollIds: {} })
       return renderFile(snapshot, profile, map, 1)
     } catch {
       return null

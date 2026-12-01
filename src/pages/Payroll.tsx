@@ -21,7 +21,6 @@ import './schedule.css'
 import './timecards.css'
 import './payroll.css'
 
-const COMMUNITY = 'The Villas'
 const MANAGER = 'Manager'
 
 type Tab = 'send' | 'history' | 'adjustments' | 'setup' | 'api'
@@ -168,7 +167,7 @@ export function Payroll() {
     setBusy(true)
     setNotice(null)
     try {
-      const snapshot = buildSnapshot({ community: COMMUNITY, period: { id: period.id, start: period.start, end: period.end, status: period.status }, takenAt: nowMinutes(), cards, adjustments: waiting, payrollIds })
+      const snapshot = buildSnapshot({ community: tk?.schedule.communityName ?? 'Your community', period: { id: period.id, start: period.start, end: period.end, status: period.status }, takenAt: nowMinutes(), cards, adjustments: waiting, payrollIds })
       const version = nextVersion(periodExports.map((e) => e.exportVersion))
       const file = renderFile(snapshot, profileRow.profile, setup.codeMap, version)
       const off = reconcile(snapshot, file.rows)
@@ -273,7 +272,7 @@ export function Payroll() {
 
   const preview = (() => {
     if (!profileRow || !cards || problems.length > 0 || sentState) return null
-    const snapshot = buildSnapshot({ community: COMMUNITY, period: { id: period!.id, start: period!.start, end: period!.end, status: period!.status }, takenAt: 0, cards, adjustments: waiting, payrollIds })
+    const snapshot = buildSnapshot({ community: tk?.schedule.communityName ?? 'Your community', period: { id: period!.id, start: period!.start, end: period!.end, status: period!.status }, takenAt: 0, cards, adjustments: waiting, payrollIds })
     return renderFile(snapshot, profileRow.profile, setup.codeMap, nextVersion(periodExports.map((e) => e.exportVersion)))
   })()
 
