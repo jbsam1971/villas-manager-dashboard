@@ -6,11 +6,10 @@ import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import {
   ATTESTATION_TEXT,
-  MAX_PIN_ATTEMPTS,
+  WITNESS_ATTESTATION_TEXT,
   getSignedInStaff,
   getWitnessOptions,
   makeSignature,
-  verifyPin,
 } from '../lib/placeholders/signatures.ts'
 import type { SignatureRecord, StaffMember } from '../lib/placeholders/signatures.ts'
 import './EmarMedPass.css'
@@ -62,7 +61,7 @@ type LoadState =
   | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; residents: EmarResident[] }
 
-/** Enough to replay a failed chartDose() call from the "Retry save" button without re-asking for a PIN. */
+/** Enough to replay a failed chartDose() call from the "Retry save" button without asking the person to sign again. */
 interface ChartAttempt {
   med: ScheduledMed
   status: ChartStatus
@@ -75,14 +74,14 @@ type TabKey = 'pass' | 'mar'
 
 type ReasonPickerState = { medId: string; kind: 'refuse' | 'hold' } | null
 
-// --- Electronic signature / PIN sign-off -----------------------------------
+// --- Electronic signature sign-off (no PIN) ---------------------------------
 //
 // Every Give/Refused/Held/PRN action, and every Undo (a "correction"), routes
 // through one shared sign-off panel rather than committing immediately. The
 // PendingAction union below is what that panel is "doing" right now; it
 // carries just enough display info (action label, reason, med name/dose,
 // whether a witness is required) plus the bit of identifying info needed to
-// commit once PIN(s) are verified.
+// commit once the signer (and a witness, for controlled substances) confirm.
 
 interface PendingActionBase {
   actionLabel: string
@@ -115,31 +114,15 @@ type SignOffStep = 'primary' | 'witness'
 
 interface SignOffState {
   step: SignOffStep
-  pin: string
-  attempts: number
-  locked: boolean
-  error: string | null
   primarySignature: SignatureRecord | null
   witnessStaffId: string
-  witnessPin: string
-  witnessAttempts: number
-  witnessLocked: boolean
-  witnessError: string | null
 }
 
 function initialSignOffState(): SignOffState {
   return {
     step: 'primary',
-    pin: '',
-    attempts: 0,
-    locked: false,
-    error: null,
     primarySignature: null,
     witnessStaffId: '',
-    witnessPin: '',
-    witnessAttempts: 0,
-    witnessLocked: false,
-    witnessError: null,
   }
 }
 
@@ -225,7 +208,7 @@ function SignatureBlock({ signature, witness }: { signature: SignatureRecord; wi
       <p class="emar-signature-meta">
         Signed by {signature.fullName}, {signature.credential} · {signature.signedAt}
       </p>
-      <p class="emar-signature-caption">Electronic signature · PIN verified · ID {signature.signatureId}</p>
+      <p class="emar-signature-caption">Electronic signature · ID {signature.signatureId}</p>
       {witness && (
         <div class="emar-signature-witness">
           <p class="emar-signature-name emar-signature-name-witness">{witness.fullName}</p>
@@ -233,7 +216,7 @@ function SignatureBlock({ signature, witness }: { signature: SignatureRecord; wi
             Witnessed by {witness.fullName}, {witness.credential} · {witness.signedAt}
           </p>
           <p class="emar-signature-caption emar-signature-caption-witness">
-            Electronic signature · PIN verified · ID {witness.signatureId}
+            Electronic signature · ID {witness.signatureId}
           </p>
         </div>
       )}
@@ -246,10 +229,8 @@ function SignOffModal({
   state,
   signedInStaff,
   witnessOptions,
-  onPinChange,
   onSubmitPrimary,
   onWitnessSelect,
-  onWitnessPinChange,
   onSubmitWitness,
   onCancel,
 }: {
@@ -257,10 +238,8 @@ function SignOffModal({
   state: SignOffState
   signedInStaff: StaffMember
   witnessOptions: StaffMember[]
-  onPinChange: (value: string) => void
   onSubmitPrimary: () => void
   onWitnessSelect: (staffId: string) => void
-  onWitnessPinChange: (value: string) => void
   onSubmitWitness: () => void
   onCancel: () => void
 }) {
@@ -297,56 +276,19 @@ function SignOffModal({
             </p>
             <p class="emar-signoff-time">{now}</p>
             <p class="emar-signoff-attestation">{ATTESTATION_TEXT}</p>
-            <p class="emar-signoff-demo-hint">
-              Demo only — there's no real authentication backend yet. Enter PIN <strong>1234</strong> to continue.
-            </p>
-
-            {state.locked ? (
-              <p class="emar-signoff-locked-banner">
-                Locked after {MAX_PIN_ATTEMPTS} incorrect tries. A supervisor has been notified. (placeholder)
-              </p>
-            ) : (
-              <>
-                <label class="emar-signoff-pin-label" for="emar-signoff-pin">
-                  4-digit PIN
-                </label>
-                <input
-                  id="emar-signoff-pin"
-                  class="emar-signoff-pin-input"
-                  type="password"
-                  inputMode="numeric"
-                  autocomplete="off"
-                  maxLength={4}
-                  value={state.pin}
-                  onInput={(e) => onPinChange((e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4))}
-                />
-                {state.error && <p class="emar-signoff-error">{state.error}</p>}
-                {state.attempts > 0 && (
-                  <p class="emar-signoff-attempts">
-                    {state.attempts} of {MAX_PIN_ATTEMPTS} attempts used
-                  </p>
-                )}
-              </>
-            )}
-
             <div class="emar-signoff-actions">
               <button type="button" class="emar-btn emar-btn-outline" onClick={onCancel}>
                 Cancel
               </button>
-              <button
-                type="button"
-                class="emar-btn emar-btn-give"
-                disabled={state.locked || state.pin.length !== 4}
-                onClick={onSubmitPrimary}
-              >
-                Confirm signature
+              <button type="button" class="emar-btn emar-btn-give" onClick={onSubmitPrimary}>
+                Sign
               </button>
             </div>
           </>
         ) : (
           <>
             <p class="emar-signoff-signer">This is a controlled substance — a second staff member must witness.</p>
-            <label class="emar-signoff-pin-label" for="emar-signoff-witness-select">
+            <label class="emar-signoff-field-label" for="emar-signoff-witness-select">
               Witness
             </label>
             <select
@@ -363,42 +305,7 @@ function SignOffModal({
               ))}
             </select>
             <p class="emar-signoff-time">{now}</p>
-            <p class="emar-signoff-attestation">{ATTESTATION_TEXT}</p>
-            <p class="emar-signoff-demo-hint">
-              Demo only — there's no real authentication backend yet. Enter PIN <strong>1234</strong> to continue.
-            </p>
-
-            {state.witnessLocked ? (
-              <p class="emar-signoff-locked-banner">
-                Locked after {MAX_PIN_ATTEMPTS} incorrect tries. A supervisor has been notified. (placeholder)
-              </p>
-            ) : (
-              <>
-                <label class="emar-signoff-pin-label" for="emar-signoff-witness-pin">
-                  Witness 4-digit PIN
-                </label>
-                <input
-                  id="emar-signoff-witness-pin"
-                  class="emar-signoff-pin-input"
-                  type="password"
-                  inputMode="numeric"
-                  autocomplete="off"
-                  maxLength={4}
-                  disabled={!state.witnessStaffId}
-                  value={state.witnessPin}
-                  onInput={(e) =>
-                    onWitnessPinChange((e.target as HTMLInputElement).value.replace(/\D/g, '').slice(0, 4))
-                  }
-                />
-                {state.witnessError && <p class="emar-signoff-error">{state.witnessError}</p>}
-                {state.witnessAttempts > 0 && (
-                  <p class="emar-signoff-attempts">
-                    {state.witnessAttempts} of {MAX_PIN_ATTEMPTS} attempts used
-                  </p>
-                )}
-              </>
-            )}
-
+            <p class="emar-signoff-attestation">{WITNESS_ATTESTATION_TEXT}</p>
             <div class="emar-signoff-actions">
               <button type="button" class="emar-btn emar-btn-outline" onClick={onCancel}>
                 Cancel
@@ -406,10 +313,10 @@ function SignOffModal({
               <button
                 type="button"
                 class="emar-btn emar-btn-give"
-                disabled={state.witnessLocked || !state.witnessStaffId || state.witnessPin.length !== 4}
+                disabled={!state.witnessStaffId}
                 onClick={onSubmitWitness}
               >
-                Confirm witness signature
+                Witness
               </button>
             </div>
           </>
@@ -551,7 +458,7 @@ export function EmarMedPass() {
   //
   // Clicking Give/Refused/Held/Give PRN/Undo no longer charts anything
   // directly — it opens the shared sign-off panel via openSignOff(). Only a
-  // successful PIN (plus witness PIN, for controlled substances) calls
+  // signer confirmation (plus a witness confirmation, for controlled substances) calls
   // commitAction(), which does what chartMed()/undoMed() used to do, now
   // also attaching the electronic signature(s).
 
@@ -567,7 +474,7 @@ export function EmarMedPass() {
 
   /** Builds the Notes-field attestation text and calls chartDose(), tracking per-med saving/error UI state. Shared by
    *  commitAction (first attempt) and retryChartedDose (after a failure) so a retry replays with the same signature
-   *  rather than re-asking for a PIN. */
+   *  rather than asking for a new signature. */
   function saveChartedDose(medId: string, attempt: ChartAttempt) {
     setLastAttempts((prev) => ({ ...prev, [medId]: attempt }))
     setSavingMedIds((prev) => new Set(prev).add(medId))
@@ -658,48 +565,24 @@ export function EmarMedPass() {
     closeSignOff()
   }
 
-  function submitPrimaryPin() {
-    if (!pendingAction || signOff.locked) return
+  function submitPrimary() {
+    if (!pendingAction) return
 
-    if (verifyPin(signedInStaff.staffId, signOff.pin)) {
-      const signature = makeSignature(signedInStaff, formatChartTime(new Date()))
-      if (pendingAction.isControlledSubstance) {
-        setSignOff((prev) => ({ ...prev, step: 'witness', primarySignature: signature, pin: '', error: null }))
-      } else {
-        commitAction(pendingAction, signature)
-      }
-      return
+    const signature = makeSignature(signedInStaff, formatChartTime(new Date()))
+    if (pendingAction.isControlledSubstance) {
+      setSignOff((prev) => ({ ...prev, step: 'witness', primarySignature: signature }))
+    } else {
+      commitAction(pendingAction, signature)
     }
-
-    setSignOff((prev) => {
-      const attempts = prev.attempts + 1
-      const locked = attempts >= MAX_PIN_ATTEMPTS
-      return { ...prev, attempts, locked, pin: '', error: locked ? null : 'Incorrect PIN. Try again.' }
-    })
   }
 
-  function submitWitnessPin() {
-    if (!pendingAction || signOff.witnessLocked || !signOff.witnessStaffId || !signOff.primarySignature) return
+  function submitWitness() {
+    if (!pendingAction || !signOff.witnessStaffId || !signOff.primarySignature) return
 
-    if (verifyPin(signOff.witnessStaffId, signOff.witnessPin)) {
-      const witnessStaff = getWitnessOptions(signedInStaff.staffId).find((s) => s.staffId === signOff.witnessStaffId)
-      if (!witnessStaff) return
-      const witnessSignature = makeSignature(witnessStaff, formatChartTime(new Date()))
-      commitAction(pendingAction, signOff.primarySignature, witnessSignature)
-      return
-    }
-
-    setSignOff((prev) => {
-      const witnessAttempts = prev.witnessAttempts + 1
-      const witnessLocked = witnessAttempts >= MAX_PIN_ATTEMPTS
-      return {
-        ...prev,
-        witnessAttempts,
-        witnessLocked,
-        witnessPin: '',
-        witnessError: witnessLocked ? null : 'Incorrect PIN. Try again.',
-      }
-    })
+    const witnessStaff = getWitnessOptions(signedInStaff.staffId).find((s) => s.staffId === signOff.witnessStaffId)
+    if (!witnessStaff) return
+    const witnessSignature = makeSignature(witnessStaff, formatChartTime(new Date()))
+    commitAction(pendingAction, signOff.primarySignature, witnessSignature)
   }
 
   function startCorrection(med: ScheduledMed, entry: ChartEntry) {
@@ -1134,13 +1017,9 @@ export function EmarMedPass() {
           state={signOff}
           signedInStaff={signedInStaff}
           witnessOptions={getWitnessOptions(signedInStaff.staffId)}
-          onPinChange={(value) => setSignOff((prev) => ({ ...prev, pin: value, error: null }))}
-          onSubmitPrimary={submitPrimaryPin}
-          onWitnessSelect={(staffId) =>
-            setSignOff((prev) => ({ ...prev, witnessStaffId: staffId, witnessPin: '', witnessError: null }))
-          }
-          onWitnessPinChange={(value) => setSignOff((prev) => ({ ...prev, witnessPin: value, witnessError: null }))}
-          onSubmitWitness={submitWitnessPin}
+          onSubmitPrimary={submitPrimary}
+          onWitnessSelect={(staffId) => setSignOff((prev) => ({ ...prev, witnessStaffId: staffId }))}
+          onSubmitWitness={submitWitness}
           onCancel={closeSignOff}
         />
       )}

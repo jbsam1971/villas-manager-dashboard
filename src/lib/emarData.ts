@@ -496,7 +496,7 @@ export async function chartDose(params: ChartDoseParams): Promise<{ id: string; 
 /** Composes the Notes-field attestation text — our stand-in for the real Signature field (see this module's header:
  *  we never attempt to write FIELD "Signature" itself, it's the platform's own native signature-capture UI). */
 export function buildAttestationNote(statusLabel: string, signature: SignatureRecord, witness?: SignatureRecord): string {
-  let text = `${statusLabel} — signed by ${signature.fullName}, ${signature.credential} at ${signature.signedAt} (PIN verified, ID ${signature.signatureId}).`
+  let text = `${statusLabel} — signed by ${signature.fullName}, ${signature.credential} at ${signature.signedAt} (confirmed, ID ${signature.signatureId}).`
   if (witness) {
     text += ` Witnessed by ${witness.fullName}, ${witness.credential} at ${witness.signedAt} (ID ${witness.signatureId}).`
   }
