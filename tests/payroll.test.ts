@@ -224,6 +224,17 @@ async function main() {
     const changed = rows.map((r, i) => (i === 0 ? { ...r, amount: r.amount + 0.02 } : r))
     assert.match(reconcile(s, changed)[0].message, /adds up to \$3110\.02 but the approved timecards add up to \$3110\.00/)
   })
+  await test('hours are checked person by person: a hundredth of rounding is fine, a missing or wrong row is not', () => {
+    const ok = snap({ cards: [ana({ paidHours: 90.01 }), ben({ paidHours: 45.49 })] })
+    assert.deepEqual(reconcile(ok, buildRows(ok, PROFILE, CODE_MAP)), [])
+    const off = snap({ cards: [ana({ paidHours: 90.05 }), ben()] })
+    const problems = reconcile(off, buildRows(off, PROFILE, CODE_MAP))
+    assert.equal(problems.length, 1)
+    assert.match(problems[0].message, /Ana Ruiz: the file has 90 worked hours but the timecard has 90\.05/)
+    assert.equal(problems[0].employeeId, 'e1')
+    const rows = buildRows(snap(), PROFILE, CODE_MAP).filter((r) => r.employeeId !== 'e2')
+    assert.ok(reconcile(snap(), rows).some((p) => p.employeeId === 'e2'))
+  })
   await test('adjustments are rows flagged Yes and count in the totals; reconciliation expects them', () => {
     const s = snap({ adjustments: [adjustment()], payrollIds: { e1: 'P-100' } })
     const rows = buildRows(s, PROFILE, CODE_MAP)

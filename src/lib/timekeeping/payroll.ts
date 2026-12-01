@@ -366,9 +366,12 @@ export function reconcile(snapshot: PayrollSnapshot, rows: ExportRow[]): Problem
   const got = rowTotals(rows)
   const problems: Problem[] = []
   if (Math.abs(want.amount - got.amount) > 0.005) problems.push({ kind: 'mismatch', message: `The file adds up to $${got.amount.toFixed(2)} but the approved timecards add up to $${want.amount.toFixed(2)}.` })
-  // Worked hours also include any adjustment hours on worked codes.
-  const adjWorked = snapshot.adjustments.filter((a) => BASE_WORKED.includes(a.payCode)).reduce((s, a) => s + a.hours, 0)
-  if (Math.abs(want.workedHours + adjWorked - got.workedHours) > 0.005) problems.push({ kind: 'mismatch', message: `The file has ${got.workedHours} worked hours but the approved timecards have ${round2(want.workedHours + adjWorked)}.` })
+  // Hours are checked person by person. A timecard's paid hours and its pay-code hours are each rounded to a hundredth of an
+  // hour, so they can differ by a hundredth; anything more means a row is missing or wrong.
+  for (const e of snapshot.employees) {
+    const worked = round2(rows.filter((r) => !r.adjustment && r.employeeId === e.employeeId && BASE_WORKED.includes(r.payCode)).reduce((sum, r) => sum + r.hours, 0))
+    if (Math.abs(worked - e.paidHours) > 0.0105) problems.push({ kind: 'mismatch', employeeId: e.employeeId, message: `${e.name}: the file has ${worked} worked hours but the timecard has ${e.paidHours}.` })
+  }
   return problems
 }
 
