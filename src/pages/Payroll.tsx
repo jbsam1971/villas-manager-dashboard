@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { PayrollSetup } from '../components/PayrollSetup.tsx'
+import { ApiSetup } from '../components/ApiSetup.tsx'
 import { GqlError } from '../lib/gql.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
@@ -23,7 +24,7 @@ import './payroll.css'
 const COMMUNITY = 'The Villas'
 const MANAGER = 'Manager'
 
-type Tab = 'send' | 'history' | 'adjustments' | 'setup'
+type Tab = 'send' | 'history' | 'adjustments' | 'setup' | 'api'
 
 function localToday(): string {
   const d = new Date()
@@ -299,6 +300,7 @@ export function Payroll() {
             ['history', 'History'],
             ['adjustments', 'Adjustments'],
             ['setup', 'Setup'],
+            ['api', 'API and webhooks'],
           ] as Array<[Tab, string]>
         ).map(([key, label]) => (
           <button key={key} type="button" role="tab" aria-selected={tab === key} class={`sch-seg-btn${tab === key ? ' sch-seg-on' : ''}`} onClick={() => setTab(key)}>
@@ -313,7 +315,7 @@ export function Payroll() {
         </p>
       )}
 
-      {tab !== 'setup' && tab !== 'history' && (
+      {tab !== 'setup' && tab !== 'history' && tab !== 'api' && (
         <label class="pay-period">
           Pay period
           <select value={periodId} onChange={(e) => { setPeriodId((e.target as HTMLSelectElement).value); setNotice(null); setShown(null) }}>
@@ -481,6 +483,8 @@ export function Payroll() {
       )}
 
       {tab === 'setup' && <PayrollSetup setup={setup} tk={tk} cards={cards} onSaved={() => setReloadKey((n) => n + 1)} onNotice={(n) => setNotice(n)} />}
+
+      {tab === 'api' && <ApiSetup onNotice={(n) => setNotice(n)} />}
     </div>
   )
 }
