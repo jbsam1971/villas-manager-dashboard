@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict'
 import { appendLog, canReopen, canSign, hasDrifted, isLocked, ledgerBalance, parseLog, planClose, planReopenLedger, signedHours, workedHours } from '../src/lib/timekeeping/approvals.ts'
 import type { ApprovalContext, LedgerRow } from '../src/lib/timekeeping/approvals.ts'
-import { DemoSignatureService, DEMO_PIN, LOCK_MINUTES, MAX_ATTEMPTS } from '../src/lib/timekeeping/signatures.ts'
+import { ATTESTATION, DirectSignOffService } from '../src/lib/timekeeping/signatures.ts'
 import type { Signer } from '../src/lib/timekeeping/signatures.ts'
 import type { EmployeeTimecard } from '../src/lib/timekeeping/types.ts'
 
@@ -173,63 +173,29 @@ async function main() {
     assert.equal(planClose({ ...period, cards, existing: afterReopen }).alreadyPosted, false)
   })
 
-  // ---- signatures
+  // ---- sign-off (no PIN)
   const supervisor: Signer = { id: 's1', name: 'Cara Crane', role: 'Supervisor' }
-  await test('signature: the right PIN returns a record with who, what role and when', async () => {
-    const svc = new DemoSignatureService()
-    const r = await svc.verify(supervisor, DEMO_PIN, 1000)
-    assert.equal(r.ok, true)
-    if (r.ok) {
-      assert.match(r.record.signatureId, /^ES-/)
-      assert.equal(r.record.signerName, 'Cara Crane')
-      assert.equal(r.record.role, 'Supervisor')
-      assert.equal(r.record.signedAt, 1000)
-      assert.equal(r.record.method, 'PIN verified')
-    }
+  await test('sign-off: one call records who signed, in what role and when, with no PIN asked for', async () => {
+    const svc = new DirectSignOffService()
+    const r = await svc.signOff(supervisor, 1000)
+    assert.match(r.signatureId, /^ES-/)
+    assert.equal(r.signerName, 'Cara Crane')
+    assert.equal(r.role, 'Supervisor')
+    assert.equal(r.signedAt, 1000)
+    assert.ok(r.attestationVersion)
+    assert.equal('method' in r, false)
   })
-  await test('signature: every signature gets its own id', async () => {
-    const svc = new DemoSignatureService()
-    const a = await svc.verify(supervisor, DEMO_PIN, 1)
-    const b = await svc.verify(supervisor, DEMO_PIN, 2)
-    assert.ok(a.ok && b.ok && a.record.signatureId !== b.record.signatureId)
+  await test('sign-off: every signature gets its own id', async () => {
+    const svc = new DirectSignOffService()
+    const ids = new Set<string>()
+    for (let i = 0; i < 50; i++) ids.add((await svc.signOff(supervisor, i)).signatureId)
+    assert.equal(ids.size, 50)
   })
-  await test('signature: wrong PIN counts down tries and never says what was wrong', async () => {
-    const svc = new DemoSignatureService()
-    const r = await svc.verify(supervisor, '0000', 1)
-    assert.equal(r.ok, false)
-    if (!r.ok) {
-      assert.equal(r.attemptsLeft, MAX_ATTEMPTS - 1)
-      assert.doesNotMatch(r.message, new RegExp(DEMO_PIN))
-    }
-  })
-  await test('signature: five wrong PINs lock the person for 15 minutes, even for the right PIN; then it works', async () => {
-    const svc = new DemoSignatureService()
-    for (let i = 0; i < MAX_ATTEMPTS; i++) await svc.verify(supervisor, '9999', 100)
-    const locked = await svc.verify(supervisor, DEMO_PIN, 105)
-    assert.equal(locked.ok, false)
-    if (!locked.ok) {
-      assert.equal(locked.locked, true)
-      assert.match(locked.message, /Try again in 10 minutes/)
-    }
-    assert.equal((await svc.verify(supervisor, DEMO_PIN, 100 + LOCK_MINUTES)).ok, true)
-  })
-  await test('signature: a right PIN clears the wrong-try count; one person locked does not lock another', async () => {
-    const svc = new DemoSignatureService()
-    await svc.verify(supervisor, '1111', 1)
-    await svc.verify(supervisor, '1111', 1)
-    assert.equal((await svc.verify(supervisor, DEMO_PIN, 2)).ok, true)
-    const after = await svc.verify(supervisor, '1111', 3)
-    assert.equal(!after.ok && after.attemptsLeft, MAX_ATTEMPTS - 1)
-    for (let i = 0; i < MAX_ATTEMPTS; i++) await svc.verify({ id: 'other', name: 'Other', role: 'Employee' }, '2222', 5)
-    assert.equal((await svc.verify(supervisor, DEMO_PIN, 6)).ok, true)
-  })
-  await test('signature: a PIN that is not 4 to 6 digits is not counted as a wrong try', async () => {
-    const svc = new DemoSignatureService()
-    const r = await svc.verify(supervisor, 'abc', 1)
-    assert.equal(r.ok, false)
-    assert.equal(!r.ok && r.attemptsLeft, MAX_ATTEMPTS)
-    const r2 = await svc.verify(supervisor, '', 1)
-    assert.equal(!r2.ok && r2.attemptsLeft, MAX_ATTEMPTS)
+  await test('sign-off: the wording each role agrees to names the button and never mentions a PIN', () => {
+    assert.match(ATTESTATION.Employee, /Confirm/)
+    assert.match(ATTESTATION.Supervisor, /Approve/)
+    assert.match(ATTESTATION.Director, /Sign off/)
+    for (const role of ['Employee', 'Supervisor', 'Director'] as const) assert.doesNotMatch(ATTESTATION[role], /PIN/i)
   })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)

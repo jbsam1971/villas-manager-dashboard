@@ -1,7 +1,7 @@
 // Time & Attendance — approvals, locking, closing a pay period and the PTO and sick ledger (pure and tested).
 //
 // A timecard moves: open -> employee confirmed -> supervisor approved -> director approved -> exported.
-// Each of the first three steps needs a PIN signature (see signatures.ts). Approved timecards are locked; they can only
+// Each of the first three steps is a signed sign-off, with no PIN (see signatures.ts). Approved timecards are locked; they can only
 // be changed by reopening them (which is logged) until they have been exported. Nothing here touches the platform.
 
 import type { SavedStatus } from './period.ts'

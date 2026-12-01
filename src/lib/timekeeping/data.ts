@@ -440,8 +440,8 @@ export async function resolveException(args: { key: string; employeeId: string; 
     [F.status]: OPTION.exceptionStatus.resolved,
     [F.resolution]: OPTION.resolution[args.resolution],
     [F.resolvedBy]: args.resolvedBy,
-    // The real PIN signature arrives with the approval step; until then the record says so plainly.
-    [F.signatureId]: 'demo-no-pin',
+    // A manager resolving an exception: there is no separate signature on this action.
+    [F.signatureId]: 'manager-action',
     [F.resolvedAt]: minuteToPlatform(nowMinutes()),
     ...(args.periodId ? { [F.periodId]: args.periodId } : {}),
   })
@@ -476,7 +476,7 @@ export async function saveAdjustment(args: {
     [F.requestedAt]: now,
     [F.status]: OPTION.adjustmentStatus.approved,
     [F.approvedBy]: args.by,
-    [F.signatureId]: 'demo-no-pin',
+    [F.signatureId]: 'manager-action',
     [F.decidedAt]: now,
   })
 }
@@ -489,7 +489,7 @@ export async function decideAdjustment(row: { id: string; version: number }, app
     {
       [F.status]: approve ? OPTION.adjustmentStatus.approved : OPTION.adjustmentStatus.denied,
       [F.approvedBy]: by,
-      [F.signatureId]: 'demo-no-pin',
+      [F.signatureId]: 'manager-action',
       [F.decidedAt]: minuteToPlatform(nowMinutes()),
     },
     row.version,

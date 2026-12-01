@@ -3,7 +3,7 @@ import { fetchEmployeeDetail } from '../lib/staff.ts'
 import { addDays } from '../lib/scheduling/calc.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
-import { PinDialog } from '../components/PinDialog.tsx'
+import { SignOffDialog } from '../components/SignOffDialog.tsx'
 import { canSign, hasDrifted, ledgerBalance } from '../lib/timekeeping/approvals.ts'
 import type { LedgerRow } from '../lib/timekeeping/approvals.ts'
 import { saveSignature } from '../lib/timekeeping/approvalsData.ts'
@@ -479,7 +479,7 @@ export function TimeClockPhone() {
         </section>
 
         {confirming && endedPeriod && endedCard && (
-          <PinDialog
+          <SignOffDialog
             title="Confirm your timecard"
             summary={[`${employee.name} · ${shortDate(endedPeriod.start)} – ${shortDate(endedPeriod.end)} · ${endedCard.paidHours.toFixed(2)} h`]}
             signer={{ id: employee.id, name: employee.name, role: 'Employee' }}

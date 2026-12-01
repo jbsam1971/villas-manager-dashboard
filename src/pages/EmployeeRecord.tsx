@@ -274,7 +274,7 @@ function PayTab({ d }: { d: EmployeeDetail }) {
             )
           }
         </Gate>
-        <p class="staff-note">Pay and job changes are made in the platform for now. PIN-signed changes from this screen come with the e-signature step.</p>
+        <p class="staff-note">Pay and job changes are made in the platform for now. Signed changes from this screen come later.</p>
       </Panel>
     </div>
   )

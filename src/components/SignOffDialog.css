@@ -1,4 +1,4 @@
-.pin-backdrop {
+.so-backdrop {
   position: fixed;
   inset: 0;
   z-index: 50;
@@ -9,7 +9,7 @@
   padding: 16px;
 }
 
-.pin-dialog {
+.so-dialog {
   width: min(440px, 100%);
   max-height: 100%;
   overflow: auto;
@@ -22,32 +22,32 @@
   box-shadow: 0 12px 40px rgba(7, 27, 51, 0.35);
 }
 
-.pin-dialog h2 {
+.so-dialog h2 {
   margin: 0;
   font-family: var(--font-display);
   font-size: 1.25rem;
   font-weight: 500;
 }
 
-.pin-dialog p {
+.so-dialog p {
   margin: 0;
 }
 
-.pin-summary {
+.so-summary {
   font-size: 14px;
 }
 
-.pin-who {
+.so-who {
   font-size: 14px;
 }
 
-.pin-attest {
+.so-attest {
   font-size: 13px;
   line-height: 1.45;
   color: var(--ink-500);
 }
 
-.pin-field {
+.so-field {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -55,7 +55,7 @@
   color: var(--ink-500);
 }
 
-.pin-field input {
+.so-field input {
   min-height: 48px;
   border: 1px solid var(--db-border-strong);
   border-radius: 2px;
@@ -65,13 +65,13 @@
   padding: 0 12px;
 }
 
-.pin-error {
+.so-error {
   color: #8f1d22;
   font-weight: 600;
   font-size: 14px;
 }
 
-.pin-demo {
+.so-demo {
   font-size: 12px;
   color: var(--db-status-warn-ink);
   background: var(--db-status-warn-soft);
@@ -79,7 +79,7 @@
   padding: 8px 10px;
 }
 
-.pin-actions {
+.so-actions {
   display: flex;
   gap: 8px;
   justify-content: flex-end;

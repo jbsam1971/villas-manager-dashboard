@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
-import { PinDialog } from '../components/PinDialog.tsx'
+import { SignOffDialog } from '../components/SignOffDialog.tsx'
 import { TimecardGrid } from '../components/TimecardGrid.tsx'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { GqlError } from '../lib/gql.ts'
@@ -34,8 +34,8 @@ const STATE_LABEL: Record<CardState, string> = { needs_fixing: 'Needs fixing', r
 const STATE_TONE: Record<CardState, string> = { needs_fixing: 'high', ready: 'info', awaiting_director: 'warn', approved: 'ok' }
 const MANAGER = 'Manager'
 
-/** What the PIN dialog is open for: one signature on one or more timecards, or closing or reopening the period. */
-interface PinTask {
+/** What the sign-off dialog is open for: one signature on one or more timecards, or closing or reopening the period. */
+interface SignOffTask {
   kind: 'sign' | 'close' | 'reopen-period'
   step?: ApprovalStep
   ids: string[]
@@ -74,7 +74,7 @@ export function Timecards() {
   const [selected, setSelected] = useState<string | null>(null)
   const [filter, setFilter] = useState<Filter>('all')
   const [reloadKey, setReloadKey] = useState(0)
-  const [pinTask, setPinTask] = useState<PinTask | null>(null)
+  const [signOffTask, setSignOffTask] = useState<SignOffTask | null>(null)
   const [reopening, setReopening] = useState<{ id: string; reason: string } | null>(null)
   const [notice, setNotice] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null)
   const [working, setWorking] = useState(false)
@@ -181,7 +181,7 @@ export function Timecards() {
     const names = ids.map((id) => empOf(id).name)
     const one = ids.length === 1 ? rowOf(ids[0]) : null
     setNotice(null)
-    setPinTask({
+    setSignOffTask({
       kind: 'sign',
       step,
       ids,
@@ -193,7 +193,7 @@ export function Timecards() {
   }
   const askClose = () => {
     setNotice(null)
-    setPinTask({
+    setSignOffTask({
       kind: 'close',
       ids: [],
       signer: DEMO_DIRECTOR,
@@ -207,11 +207,11 @@ export function Timecards() {
   }
   const askReopenPeriod = () => {
     setNotice(null)
-    setPinTask({ kind: 'reopen-period', ids: [], signer: DEMO_DIRECTOR, title: 'Reopen this pay period', summary: ['Reopening takes back the sick and PTO hours posted when it was closed, so balances return to what they were.'], confirmLabel: 'Reopen period' })
+    setSignOffTask({ kind: 'reopen-period', ids: [], signer: DEMO_DIRECTOR, title: 'Reopen this pay period', summary: ['Reopening takes back the sick and PTO hours posted when it was closed, so balances return to what they were.'], confirmLabel: 'Reopen period' })
   }
 
   const onSigned = async (record: SignatureRecord) => {
-    const t = pinTask
+    const t = signOffTask
     if (!t) return
     if (t.kind === 'sign' && t.step) {
       for (const id of t.ids) {
@@ -227,7 +227,7 @@ export function Timecards() {
       await reopenPeriod({ period, reversal: planReopenLedger({ periodId: period.id, periodEnd: period.end, employees, existing: ledger }), by: record.signerName })
       setNotice({ tone: 'ok', text: `Pay period reopened and its balance entries reversed (signature ${record.signatureId}).` })
     }
-    setPinTask(null)
+    setSignOffTask(null)
     setReloadKey((n) => n + 1)
   }
 
@@ -394,7 +394,7 @@ export function Timecards() {
                   </Link>
                   {step ? (
                     <button type="button" class="staff-button staff-button-primary" disabled={!verdict?.ok || working} title={verdict && !verdict.ok ? verdict.reason : ''} onClick={() => askSign([card.employeeId], step)}>
-                      {step === 'supervisor' ? 'Approve with PIN' : 'Sign off with PIN'}
+                      {step === 'supervisor' ? 'Approve' : 'Sign off'}
                     </button>
                   ) : (
                     <span class="staff-chip staff-chip-ok">{status === 'exported' ? 'Sent to payroll' : 'Approved'}</span>
@@ -449,14 +449,14 @@ export function Timecards() {
         </section>
       </div>
 
-      {pinTask && (
-        <PinDialog
-          title={pinTask.title}
-          summary={pinTask.summary}
-          signer={pinTask.signer}
-          confirmLabel={pinTask.confirmLabel}
+      {signOffTask && (
+        <SignOffDialog
+          title={signOffTask.title}
+          summary={signOffTask.summary}
+          signer={signOffTask.signer}
+          confirmLabel={signOffTask.confirmLabel}
           onSigned={onSigned}
-          onCancel={() => setPinTask(null)}
+          onCancel={() => setSignOffTask(null)}
         />
       )}
     </div>
