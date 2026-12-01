@@ -17,6 +17,7 @@ import { StaffSchedule } from './pages/StaffSchedule.tsx'
 import { StaffShiftPhone } from './pages/StaffShiftPhone.tsx'
 import { StaffTexting } from './pages/StaffTexting.tsx'
 import { Timecards } from './pages/Timecards.tsx'
+import { Payroll } from './pages/Payroll.tsx'
 import './App.css'
 
 // Icons ported verbatim from the deepBLU mockup (project/Main.dc.html),
@@ -188,6 +189,10 @@ export function App() {
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 Timecards
               </Link>
+              <Link href="/payroll" class="db-nav-sublink">
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Payroll
+              </Link>
               <a href="#">
                 <IconIncidents />
                 Incidents
@@ -243,6 +248,9 @@ export function App() {
             <Link activeClassName="active" href="/timecards">
               Timecards
             </Link>
+            <Link activeClassName="active" href="/payroll">
+              Payroll export
+            </Link>
             <Link activeClassName="active" href="/schedule/texting">
               Staff texting setup
             </Link>
@@ -277,6 +285,7 @@ export function App() {
           <Route path="/staff-phone" component={StaffShiftPhone} />
           <Route path="/schedule/texting" component={StaffTexting} />
           <Route path="/timecards" component={Timecards} />
+          <Route path="/payroll" component={Payroll} />
           <Route path="/time-clock" component={TimeClockPhone} />
         </Router>
       </main>

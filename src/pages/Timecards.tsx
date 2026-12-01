@@ -296,9 +296,15 @@ export function Timecards() {
           </span>
         </div>
         <div class="tc-export">
-          <button type="button" class="staff-button staff-button-primary" disabled title="Arrives with the payroll export step">
-            Send approved hours to payroll
-          </button>
+          {ready || period.status === 'exported' ? (
+            <Link href={`/payroll?period=${encodeURIComponent(period.id)}`} class="staff-button staff-button-primary">
+              {period.status === 'exported' ? 'View payroll export' : 'Send approved hours to payroll'}
+            </Link>
+          ) : (
+            <button type="button" class="staff-button staff-button-primary" disabled>
+              Send approved hours to payroll
+            </button>
+          )}
           <span class="staff-sub">{ready ? 'Every card is approved.' : `Available when every payroll card is approved (${k.approved} of ${k.payrollCards} so far).`}</span>
           {period.status === 'open' && (
             <button type="button" class="staff-button" disabled={!allApproved || working} title={allApproved ? '' : 'Every payroll card has to be approved, and the period has to have ended'} onClick={askClose}>
