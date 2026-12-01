@@ -3,10 +3,12 @@
 // stays small. The rules they follow are in scheduling/ (weekcopy.ts) and are tested there.
 
 import { addDays } from './scheduling/calc.ts'
+import type { MovePlan } from './scheduling/move.ts'
 import { planWeekCopy } from './scheduling/weekcopy.ts'
 import type { Shift, ShiftStatus } from './scheduling/types.ts'
 import { mapShiftRow, readShiftRows } from './scheduleData.ts'
 import type { EntryRow, SchedulePeriod } from './scheduleData.ts'
+import { GqlError } from './gql.ts'
 import { createRow, logChange, platformDateTime, updateRow } from './scheduleWrite.ts'
 
 const P = '1000101___'
@@ -206,4 +208,73 @@ export async function startNoShowCoverage(shiftId: string, args: { today: string
   })
   await logChange({ shiftId, changeType: 'Updated', oldEmployee: args.employeeName, newEmployee: null, changedBy: 'No-show check', reason: 'No clock-in: an open shift was started to cover it', at: new Date().toISOString() })
   return openId
+}
+
+// ---------------------------------------------------------------- moving a shift (drag and drop, the Move form, Undo)
+
+/** Differential Type option ids (Setup: Differentials rows in the sandbox). Keyed by lower-case name. */
+const DIFFERENTIAL_OPTION: Record<string, string> = { evening: OPT(1314037), night: OPT(1314038), weekend: OPT(1314039), holiday: OPT(1314040), 'pickup bonus': OPT(1314041) }
+
+/** The saved values for a shift's date, person, status, same-day flag and (optionally) differentials. */
+function placementValues(s: Pick<Shift, 'date' | 'employeeId' | 'status' | 'isSameDay' | 'differentialTypes'>, employeeName: string | null, includeDifferentials: boolean): Record<string, unknown> {
+  const values: Record<string, unknown> = {
+    [SHIFT_FIELD(SF.date)]: usDate(s.date),
+    [SHIFT_FIELD(SF.empName)]: s.employeeId ? employeeName : null,
+    [SHIFT_FIELD(SF.empId)]: s.employeeId,
+    [SHIFT_FIELD(SF.status)]: STATUS_OPTION[s.status],
+    [SHIFT_FIELD(SF.sameDay)]: s.isSameDay,
+  }
+  // The platform wants the option ids of the Differential Type list (not the names).
+  if (includeDifferentials) values[SHIFT_FIELD(SF.diffs)] = s.differentialTypes.map((t) => DIFFERENTIAL_OPTION[t.toLowerCase()]).filter((id): id is string => Boolean(id))
+  return values
+}
+
+async function saveWithVersion(shiftId: string, values: Record<string, unknown>, expectedVersion: number): Promise<number> {
+  try {
+    return (await updateRow(shiftId, values, expectedVersion)).rowVersion
+  } catch (err) {
+    // The platform's version check: somebody else saved this shift after it was read here.
+    if (err instanceof GqlError && err.code === 'CONCURRENT_MODIFICATION') throw new Error('Someone changed this shift a moment ago, so nothing was saved. The schedule has been refreshed: look again and retry.')
+    throw err
+  }
+}
+
+export interface MoveResult {
+  /** The shift's version after saving (needed to undo). */
+  version: number
+}
+
+/**
+ * Saves a planned move (see scheduling/move.ts): new day and/or person, and the Weekend pay tag if the day changed. The
+ * version check refuses the save if the shift changed since it was read. The change is written to the Shift Change Log.
+ */
+export async function moveShift(args: { plan: MovePlan; original: Shift; fromName: string | null; toName: string; changedBy: string }): Promise<MoveResult> {
+  const { plan, original } = args
+  const diffsChanged = plan.moved.differentialTypes.join('|') !== original.differentialTypes.join('|')
+  const version = await saveWithVersion(original.id, placementValues(plan.moved, args.toName, diffsChanged), original.version)
+  await logChange({
+    shiftId: original.id,
+    changeType: plan.kind === 'assign_open' ? 'Assigned' : 'Updated',
+    oldEmployee: args.fromName,
+    newEmployee: args.toName,
+    changedBy: args.changedBy,
+    reason: plan.summary,
+    at: new Date().toISOString(),
+  })
+  return { version }
+}
+
+/** Puts a just-moved shift back exactly as it was (the Undo button). Refused if the shift changed again in between. */
+export async function undoMove(args: { original: Shift; originalName: string | null; currentName: string | null; savedVersion: number; changedBy: string }): Promise<void> {
+  const { original } = args
+  await saveWithVersion(original.id, placementValues(original, args.originalName, true), args.savedVersion)
+  await logChange({
+    shiftId: original.id,
+    changeType: 'Updated',
+    oldEmployee: args.currentName,
+    newEmployee: args.originalName,
+    changedBy: args.changedBy,
+    reason: 'Move undone: the shift is back where it was.',
+    at: new Date().toISOString(),
+  })
 }

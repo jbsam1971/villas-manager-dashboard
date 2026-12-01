@@ -497,3 +497,60 @@ button.sch-dayitem {
 .sch-month-out {
   opacity: 0.5;
 }
+
+/* Drag and drop */
+.sch-chip-drag {
+  cursor: grab;
+  user-select: none;
+}
+
+.sch-chip-drag:active {
+  cursor: grabbing;
+}
+
+.sch-dragging {
+  opacity: 0.4;
+}
+
+.sch-drop-ok {
+  background: var(--db-status-ok-soft);
+  outline: 2px dashed var(--db-status-ok-ink);
+  outline-offset: -2px;
+}
+
+.sch-drop-warn {
+  background: var(--db-status-warn-soft);
+  outline: 2px dashed var(--db-status-warn-ink);
+  outline-offset: -2px;
+}
+
+.sch-drop-bad {
+  background: var(--db-status-error-soft);
+  outline: 2px dashed var(--db-status-error-ink);
+  outline-offset: -2px;
+}
+
+.sch-dragbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+
+.sch-moveconfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sch-moveconfirm ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.sch-moveform {
+  align-items: center;
+}
+
+.sch-undo {
+  margin: 0;
+}

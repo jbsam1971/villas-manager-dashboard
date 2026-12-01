@@ -19,10 +19,16 @@ interface Props {
   onClose: () => void
   /** Called with the new open shift's id once a call-off is recorded. */
   onCalledOff: (openShiftId: string) => void
+  /** Whether the shift may still be moved (it has not started). */
+  canMove: boolean
+  /** Asks the schedule to move this shift to a person and day (the same path as dragging it). */
+  onMove: (employeeId: string, date: string) => void
 }
 
 /** Details of a scheduled shift, and the call-off button. A call-off turns the hours into an open shift to fill. */
-export function ShiftDetailPanel({ data, shift, cost, onClose, onCalledOff }: Props) {
+export function ShiftDetailPanel({ data, shift, cost, onClose, onCalledOff, canMove, onMove }: Props) {
+  const [moveTo, setMoveTo] = useState(shift.employeeId ?? '')
+  const [moveDate, setMoveDate] = useState(shift.date)
   const [reason, setReason] = useState(REASONS[0])
   const [confirming, setConfirming] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -84,6 +90,31 @@ export function ShiftDetailPanel({ data, shift, cost, onClose, onCalledOff }: Pr
         )}
       </dl>
 
+      {canMove && shift.employeeId !== null && (
+        <div class="sch-actions sch-moveform">
+          <b>Move or reassign</b>
+          <label class="staff-sub" for="move-person">
+            Person
+          </label>
+          <select id="move-person" value={moveTo} onChange={(e) => setMoveTo((e.target as HTMLSelectElement).value)} style="min-height: 44px">
+            {data.employees
+              .filter((e) => e.status === 'Active' || e.id === shift.employeeId)
+              .sort((a, b) => a.name.localeCompare(b.name))
+              .map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+          </select>
+          <label class="staff-sub" for="move-date">
+            Day
+          </label>
+          <input id="move-date" type="date" value={moveDate} onInput={(e) => setMoveDate((e.target as HTMLInputElement).value)} style="min-height: 44px" />
+          <button type="button" class="staff-button" disabled={!moveTo || !moveDate || (moveTo === shift.employeeId && moveDate === shift.date)} onClick={() => onMove(moveTo, moveDate)}>
+            Move it
+          </button>
+        </div>
+      )}
       {canCallOff && !confirming && (
         <div class="sch-actions">
           <label class="staff-sub" for="calloff-reason">

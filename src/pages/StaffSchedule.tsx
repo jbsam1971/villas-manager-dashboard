@@ -14,7 +14,9 @@ import { FillShiftPanel } from '../components/FillShiftPanel.tsx'
 import { ShiftDetailPanel } from '../components/ShiftDetailPanel.tsx'
 import { DayView } from '../components/DayView.tsx'
 import { MonthView } from '../components/MonthView.tsx'
-import { copyWeek, publishWeek } from '../lib/scheduleShiftOps.ts'
+import { copyWeek, moveShift, publishWeek, undoMove } from '../lib/scheduleShiftOps.ts'
+import { needsConfirm, planMove } from '../lib/scheduling/move.ts'
+import type { MoveContext, MovePlan } from '../lib/scheduling/move.ts'
 import { blendWeek } from '../lib/timekeeping/actuals.ts'
 import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
 import type { TimekeepingData } from '../lib/timekeeping/data.ts'
@@ -22,6 +24,13 @@ import { onTheClock } from '../lib/timekeeping/punchrules.ts'
 import './schedule.css'
 
 type Mode = 'day' | 'week' | 'month'
+
+interface PendingMove {
+  plan: MovePlan
+  original: Shift
+  fromName: string | null
+  toName: string
+}
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; code?: string } | { status: 'ready'; data: ScheduleData }
 
@@ -52,11 +61,17 @@ function rangeLabel(weekStart: string): string {
   return `${fmt(weekStart)} – ${fmt(end)}, ${end.slice(0, 4)}`
 }
 
-function Chip({ shift, name, ot, cost, selected, onSelect }: { shift: Shift; name: string; ot: boolean; cost: number | null; selected?: boolean; onSelect?: () => void }) {
+interface DragProps {
+  onDragStart: (e: DragEvent) => void
+  onDragEnd: () => void
+  dragging: boolean
+}
+
+function Chip({ shift, name, ot, cost, selected, onSelect, drag }: { shift: Shift; name: string; ot: boolean; cost: number | null; selected?: boolean; onSelect?: () => void; drag?: DragProps }) {
   const type = shiftTypeOf(shift).toLowerCase()
   const label = shift.status === 'pto' ? 'PTO' : `${clock(shift.startMin)}–${clock(shift.endMin)}`
-  const title = [name, shift.unit, shift.status === 'called_off' ? 'Called off' : null, cost !== null ? `Costs ${formatMoney(cost)}` : null, ot ? 'Overtime starts on this shift' : null, onSelect ? 'click for details' : null].filter(Boolean).join(' · ')
-  const klass = `sch-chip sch-chip-${shift.status === 'pto' ? 'pto' : shift.status === 'called_off' ? 'off' : type}${onSelect ? ' sch-chip-button' : ''}${selected ? ' sch-chip-picked' : ''}`
+  const title = [name, shift.unit, shift.status === 'called_off' ? 'Called off' : null, cost !== null ? `Costs ${formatMoney(cost)}` : null, ot ? 'Overtime starts on this shift' : null, drag ? 'drag to another day or person' : null, onSelect ? 'click for details' : null].filter(Boolean).join(' · ')
+  const klass = `sch-chip sch-chip-${shift.status === 'pto' ? 'pto' : shift.status === 'called_off' ? 'off' : type}${onSelect ? ' sch-chip-button' : ''}${selected ? ' sch-chip-picked' : ''}${drag ? ' sch-chip-drag' : ''}${drag?.dragging ? ' sch-dragging' : ''}`
   const body = (
     <>
       {label}
@@ -64,6 +79,29 @@ function Chip({ shift, name, ot, cost, selected, onSelect }: { shift: Shift; nam
       {ot && <span class="sch-ot">OT</span>}
     </>
   )
+  // A draggable chip is a div with button behaviour: Firefox does not start a drag from inside a real <button>.
+  if (drag && onSelect) {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        class={klass}
+        title={title}
+        draggable
+        onDragStart={drag.onDragStart}
+        onDragEnd={drag.onDragEnd}
+        onClick={onSelect}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            onSelect()
+          }
+        }}
+      >
+        {body}
+      </div>
+    )
+  }
   return onSelect ? (
     <button type="button" class={klass} title={title} onClick={onSelect}>
       {body}
@@ -101,6 +139,11 @@ export function StaffSchedule() {
   const [notice, setNotice] = useState<string | null>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const [confirmCopy, setConfirmCopy] = useState(false)
+  // Drag and drop: which shift is being dragged, which cell it is over, a move waiting for the scheduler's OK, and the last move (for Undo).
+  const [dragId, setDragId] = useState<string | null>(null)
+  const [hover, setHover] = useState<{ empId: string; date: string } | null>(null)
+  const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
+  const [lastMove, setLastMove] = useState<{ original: Shift; originalName: string | null; currentName: string; savedVersion: number } | null>(null)
   // Timecards and punches: days that have passed show what was really worked, not what was scheduled. Optional: if they
   // cannot be read the page falls back to the schedule alone.
   const [tk, setTk] = useState<TimekeepingData | null>(null)
@@ -252,6 +295,108 @@ export function StaffSchedule() {
       return `Copied ${r.created} shifts from the week of ${rangeLabel(addDays(weekStart, -7))}. Review them, then publish.`
     })
   const pickChip = (id: string) => setSelectedId((cur) => (cur === id ? null : id))
+
+  // ---- moving shifts (drag and drop, and the Move form in the shift details)
+  const moveContext = (): MoveContext => ({
+    shifts: data.shifts,
+    differentials: data.differentials,
+    availability: data.availability,
+    timeOff: data.timeOff,
+    hrEligibility: data.hrEligibility,
+    pickupsThisMonth: data.pickupsThisMonth,
+    settings: data.settings,
+    employees: data.employees,
+    today,
+    nowMin: new Date().getHours() * 60 + new Date().getMinutes(),
+  })
+  const canDrag = (s: Shift) => !busy && ['scheduled', 'filled', 'open', 'offered'].includes(s.status) && (s.date > today || (s.date === today && s.startMin > new Date().getHours() * 60 + new Date().getMinutes()))
+  const draggedShift = dragId ? data.shifts.find((s) => s.id === dragId) ?? null : null
+  const hoverPlan = draggedShift && hover ? planMove({ shift: draggedShift, toEmployeeId: hover.empId, toDate: hover.date }, moveContext()) : null
+  const dragProps = (s: Shift): DragProps | undefined =>
+    canDrag(s)
+      ? {
+          dragging: dragId === s.id,
+          onDragStart: (e) => {
+            if (e.dataTransfer) {
+              e.dataTransfer.effectAllowed = 'move'
+              e.dataTransfer.setData('text/plain', s.id)
+            }
+            setDragId(s.id)
+            setNotice(null)
+            setProblem(null)
+          },
+          onDragEnd: () => {
+            setDragId(null)
+            setHover(null)
+          },
+        }
+      : undefined
+  const performMove = (req: PendingMove) => {
+    setPendingMove(null)
+    return act(async () => {
+      try {
+        const r = await moveShift({ ...req, changedBy: 'Scheduler' })
+        setLastMove({ original: req.original, originalName: req.fromName, currentName: req.toName, savedVersion: r.version })
+        const published = [weekOf(req.original.date), weekOf(req.plan.moved.date)].some((w) => data.periods.some((p) => p.start === w && p.status === 'published'))
+        return `${req.plan.summary}${published ? ' This week is published: press Publish changes so staff see it.' : ''}`
+      } catch (e) {
+        refresh()
+        throw e
+      }
+    })
+  }
+  /** One path for a drop and for the Move form: refuse, ask for confirmation, or just do it. */
+  const requestMove = (shift: Shift, toEmployeeId: string, toDate: string) => {
+    const plan = planMove({ shift, toEmployeeId, toDate }, moveContext())
+    if (plan.noop) return
+    setNotice(null)
+    setLastMove(null)
+    if (plan.blockers.length > 0) {
+      setPendingMove(null)
+      setProblem(`That move was not made. ${plan.blockers.join(' ')}`)
+      return
+    }
+    setProblem(null)
+    const req: PendingMove = { plan, original: shift, fromName: shift.employeeId ? nameOf(shift.employeeId) : null, toName: nameOf(toEmployeeId) }
+    if (needsConfirm(plan)) setPendingMove(req)
+    else void performMove(req)
+  }
+  const doUndo = () => {
+    const m = lastMove
+    if (!m) return
+    setLastMove(null)
+    return act(async () => {
+      try {
+        await undoMove({ ...m, changedBy: 'Scheduler' })
+        return 'Move undone: the shift is back where it was.'
+      } catch (e) {
+        refresh()
+        throw e
+      }
+    })
+  }
+  const dropClass = (empId: string, date: string): string => {
+    if (!hover || hover.empId !== empId || hover.date !== date || !hoverPlan || hoverPlan.noop) return ''
+    return hoverPlan.blockers.length > 0 ? ' sch-drop-bad' : hoverPlan.warnings.length > 0 ? ' sch-drop-warn' : ' sch-drop-ok'
+  }
+  const dropHandlers = (empId: string, date: string) => ({
+    onDragOver: (e: DragEvent) => {
+      if (!draggedShift) return
+      e.preventDefault()
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+      if (!hover || hover.empId !== empId || hover.date !== date) setHover({ empId, date })
+    },
+    onDragLeave: (e: DragEvent) => {
+      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setHover((h) => (h && h.empId === empId && h.date === date ? null : h))
+    },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault()
+      const shift = draggedShift
+      setDragId(null)
+      setHover(null)
+      if (shift) requestMove(shift, empId, date)
+    },
+  })
   const periodLabel = mode === 'month' ? new Date(`${activeMonth}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : mode === 'day' ? new Date(`${activeDay}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : `week of ${rangeLabel(weekStart)}`
 
   return (
@@ -308,6 +453,38 @@ export function StaffSchedule() {
       </div>
       {notice && <p class="staff-attn staff-attn-info">{notice}</p>}
       {problem && <p class="staff-error">{problem}</p>}
+      {draggedShift && (
+        <p class={`staff-attn sch-dragbar ${hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers.length > 0 ? 'staff-attn-high' : hoverPlan.warnings.length > 0 ? 'staff-attn-warn' : 'staff-attn-info') : 'staff-attn-info'}`} role="status">
+          {hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers[0] ?? (hoverPlan.warnings.length > 0 ? `Allowed, but you will be asked to confirm: ${hoverPlan.warnings[0]}` : `Drop to ${draggedShift.employeeId ? 'move' : 'assign'} it here.`)) : 'Drag the shift onto another day or another person.'}
+        </p>
+      )}
+      {pendingMove && (
+        <section class="staff-attn staff-attn-warn sch-moveconfirm" role="alertdialog" aria-label="Confirm shift move">
+          <b>Move this shift?</b>
+          <span>{pendingMove.plan.summary}</span>
+          <ul>
+            {pendingMove.plan.warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+          {data.ratesAvailable && Math.abs(pendingMove.plan.costDelta) >= 0.01 && <span>Pay change: {pendingMove.plan.costDelta > 0 ? '+' : '−'}{formatMoney(Math.abs(pendingMove.plan.costDelta))} this schedule.</span>}
+          <span class="sch-actions">
+            <button type="button" class="staff-button staff-button-primary" disabled={busy} onClick={() => void performMove(pendingMove)}>
+              Yes, move it
+            </button>
+            <button type="button" class="staff-button" disabled={busy} onClick={() => setPendingMove(null)}>
+              Cancel
+            </button>
+          </span>
+        </section>
+      )}
+      {lastMove && !busy && (
+        <p class="staff-note sch-undo">
+          <button type="button" class="staff-button" onClick={() => void doUndo()}>
+            Undo that move
+          </button>
+        </p>
+      )}
 
       <div class="sch-cards">
         <Card
@@ -385,7 +562,7 @@ export function StaffSchedule() {
                         </span>
                       </div>
                       {days.map((d) => (
-                        <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}`} role="cell">
+                        <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass(e.id, d)}`} role="cell" {...dropHandlers(e.id, d)}>
                           {mine
                             .filter((s) => s.date === d)
                             .map((s) => (
@@ -397,6 +574,7 @@ export function StaffSchedule() {
                                 cost={costs[s.id]?.total ?? null}
                                 selected={selectedId === s.id}
                                 onSelect={s.status === 'scheduled' || s.status === 'filled' ? () => pickChip(s.id) : undefined}
+                                drag={dragProps(s)}
                               />
                             ))}
                         </div>
@@ -414,16 +592,26 @@ export function StaffSchedule() {
                       {open
                         .filter((s) => s.date === d)
                         .map((s) => (
-                          <button
-                            type="button"
+                          <div
+                            role="button"
+                            tabIndex={0}
                             key={s.id}
-                            class={`sch-chip sch-chip-open sch-chip-button${selectedId === s.id ? ' sch-chip-selected' : ''}`}
-                            title={`${shiftNames[s.id] ?? ''} · ${s.positionId}${s.unit ? ` · ${s.unit}` : ''} · click to fill`}
+                            class={`sch-chip sch-chip-open sch-chip-button${selectedId === s.id ? ' sch-chip-selected' : ''}${dragProps(s) ? ' sch-chip-drag' : ''}${dragId === s.id ? ' sch-dragging' : ''}`}
+                            title={`${shiftNames[s.id] ?? ''} · ${s.positionId}${s.unit ? ` · ${s.unit}` : ''} · click to fill${dragProps(s) ? ', or drag it onto a person to give it to them' : ''}`}
+                            draggable={Boolean(dragProps(s))}
+                            onDragStart={dragProps(s)?.onDragStart}
+                            onDragEnd={dragProps(s)?.onDragEnd}
                             onClick={() => setSelectedId(s.id)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault()
+                                setSelectedId(s.id)
+                              }
+                            }}
                           >
                             {clock(s.startMin)}–{clock(s.endMin)} {s.positionId}
                             {s.isSameDay && <span class="sch-ot">Today</span>}
-                          </button>
+                          </div>
                         ))}
                     </div>
                   ))}
@@ -478,9 +666,12 @@ export function StaffSchedule() {
         }
         return (
           <ShiftDetailPanel
+            key={`${selected.id}-${selected.date}-${selected.employeeId}`}
             data={data}
             shift={selected}
             cost={costs[selected.id]?.total ?? null}
+            canMove={canDrag(selected)}
+            onMove={(empId, date) => requestMove(selected, empId, date)}
             onClose={() => setSelectedId(null)}
             onCalledOff={(openShiftId) => {
               setSelectedId(openShiftId)
