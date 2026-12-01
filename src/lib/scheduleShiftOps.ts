@@ -39,7 +39,7 @@ const PERIOD_STATUS = { draft: OPT(1314138), published: OPT(1314139) }
 const usDate = (iso: string): string => `${iso.slice(5, 7)}/${iso.slice(8, 10)}/${iso.slice(0, 4)}`
 
 /** A new Schedule Shift row built from an existing one (same times, position, unit, bonus, differentials). */
-async function createShiftFrom(
+export async function createShiftFrom(
   row: EntryRow,
   o: { date: string; status: ShiftStatus; source: keyof typeof SOURCE_OPTION; employee: { id: string; name: string } | null; sameDay: boolean; createdBy: string; notes?: string },
 ): Promise<string> {

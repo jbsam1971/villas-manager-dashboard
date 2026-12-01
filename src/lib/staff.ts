@@ -13,7 +13,7 @@
 // staff forms. A section the user cannot read comes back as `{ ok: false }`
 // rather than failing the whole page.
 
-import { gql } from './gql.ts'
+import { fetchAllPages } from './formRows.ts'
 import { DEMO_UNIT_ID } from './rooms.ts'
 import { getOptionText, parseBooleanOrNull, parseMoneyOrNull } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
@@ -124,10 +124,12 @@ interface RowsResponse {
     }>
   }
 }
+type StaffRowResult = RowsResponse['formEntries']['rows'][number]
 
 const ROWS_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 200) {
+  query($formId: String!, $unitId: String, $fields: [String!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+      totalSize
       rows {
         formEntry {
           displayName
@@ -140,8 +142,8 @@ const ROWS_QUERY = `
 `
 
 async function fetchRows(formId: string, fields: string[], unitId: string | null = DEMO_UNIT_ID): Promise<Row[]> {
-  const res = await gql<RowsResponse>(ROWS_QUERY, { formId, unitId, fields })
-  return res.formEntries.rows.map((r) => ({
+  const rows = await fetchAllPages<StaffRowResult>(ROWS_QUERY, { formId, unitId, fields })
+  return rows.map((r) => ({
     recordId: r.formEntry.record?.baseEntry.topId ?? '',
     staffRecordId: r.formEntry.record?.id ?? '',
     displayName: r.formEntry.displayName,
@@ -673,15 +675,16 @@ export async function fetchEmployeeDetail(recordId: string): Promise<EmployeeDet
       ),
       section(async () => {
         // Field ids for Performance/Goal Review aren't pinned: read every field and show the non-empty ones.
-        const res = await gql<RowsResponse>(
-          `query($formId: String!, $unitId: String) {
-             formEntries(formId: $formId, unitId: $unitId, count: 200) {
+        const reviewRows = await fetchAllPages<StaffRowResult>(
+          `query($formId: String!, $unitId: String, $start: Int) {
+             formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+               totalSize
                rows { formEntry { displayName record { baseEntry { topId } } data { name value valueAsString } } }
              }
            }`,
           { formId: PERFORMANCE_FORM, unitId: DEMO_UNIT_ID },
         )
-        return res.formEntries.rows
+        return reviewRows
           .filter((r) => r.formEntry.record?.baseEntry.topId === recordId)
           .map(
             (r): GenericEntry => ({

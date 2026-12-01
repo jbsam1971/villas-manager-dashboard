@@ -140,6 +140,9 @@ export interface TimecardLine {
   scheduledEnd: number | null
   clockIn: number | null
   clockOut: number | null
+  /** The punches this line was built from (so an edit can point at the right one). */
+  inPunchId: string | null
+  outPunchId: string | null
   paidStart: number | null
   paidEnd: number | null
   breakMinutes: number

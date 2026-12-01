@@ -8,6 +8,7 @@
 // Only the schedule forms are written here. Nothing in this file touches HR records, pay, accounts or
 // permissions.
 
+import { fetchAllPages } from './formRows.ts'
 import { gql, GqlError } from './gql.ts'
 import { DEMO_UNIT_ID } from './rooms.ts'
 import { mapShiftRow, readShiftRows } from './scheduleData.ts'
@@ -226,11 +227,11 @@ function pick(data: FormEntryDataItem[], name: string): string | null {
 }
 
 async function readOffers(keep: (shiftId: string, employeeId: string) => boolean): Promise<Offer[]> {
-  const res = await gql<{ formEntries: { rows: Array<{ formEntry: { id: string; data: FormEntryDataItem[] } }> } }>(
-    `query($f: String!, $u: String, $fl: [String!]) { formEntries(formId: $f, unitId: $u, count: 500) { rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
+  const all = await fetchAllPages<{ formEntry: { id: string; data: FormEntryDataItem[] } }>(
+    `query($f: String!, $u: String, $fl: [String!], $start: Int) { formEntries(formId: $f, unitId: $u, start: $start, count: 100) { totalSize rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
     { f: FORM.offer, u: DEMO_UNIT_ID, fl: OFFER_READ_FIELDS },
   )
-  return res.formEntries.rows
+  return all
     .map((r): Offer | null => {
       const d = r.formEntry.data
       const shiftId = pick(d, 'Shift ID') ?? ''
@@ -269,11 +270,11 @@ const MESSAGE_READ_FIELDS = Object.values(MESSAGE)
 const MESSAGE_STATUS_BY_NAME: Record<string, MessageEntry['status']> = { sent: 'sent', delivered: 'sent', failed: 'failed', received: 'received', queued: 'sent' }
 
 async function readMessages(keep: (employeeId: string) => boolean): Promise<MessageEntry[]> {
-  const res = await gql<{ formEntries: { rows: Array<{ formEntry: { id: string; data: FormEntryDataItem[] } }> } }>(
-    `query($f: String!, $u: String, $fl: [String!]) { formEntries(formId: $f, unitId: $u, count: 500) { rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
+  const all = await fetchAllPages<{ formEntry: { id: string; data: FormEntryDataItem[] } }>(
+    `query($f: String!, $u: String, $fl: [String!], $start: Int) { formEntries(formId: $f, unitId: $u, start: $start, count: 100) { totalSize rows { formEntry { id data(fields: $fl) { name value valueAsString } } } } }`,
     { f: FORM.message, u: DEMO_UNIT_ID, fl: MESSAGE_READ_FIELDS },
   )
-  return res.formEntries.rows
+  return all
     .map((r): MessageEntry | null => {
       const d = r.formEntry.data
       const employeeId = pick(d, 'Employee ID') ?? ''

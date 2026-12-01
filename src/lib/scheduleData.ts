@@ -5,7 +5,7 @@
 // Access: the schedule forms are readable by the Administration group and editable by Edit Staff
 // Scheduling; pay history needs Human Resources. A form the viewer cannot read degrades on its own.
 
-import { gql } from './gql.ts'
+import { fetchAllPages } from './formRows.ts'
 import { DEMO_UNIT_ID, fetchRooms } from './rooms.ts'
 import { fetchEmployees, flag, money, num, parseDate, text } from './staff.ts'
 import type { Employee as HrEmployee } from './staff.ts'
@@ -59,23 +59,20 @@ export interface EntryRow {
   data: FormEntryDataItem[]
 }
 
-interface EntryResponse {
-  formEntries: {
-    rows: Array<{ formEntry: { id: string; rowVersion: number; record: { baseEntry: { topId: string } } | null; data: FormEntryDataItem[] } }>
-  }
-}
+type EntryRowResult = { formEntry: { id: string; rowVersion: number; record: { baseEntry: { topId: string } } | null; data: FormEntryDataItem[] } }
 
 const ENTRY_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 500) {
+  query($formId: String!, $unitId: String, $fields: [String!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+      totalSize
       rows { formEntry { id rowVersion record { baseEntry { topId } } data(fields: $fields) { name value valueAsString } } }
     }
   }
 `
 
 async function readForm(formId: string, fields: string[], unitId: string | null = DEMO_UNIT_ID): Promise<EntryRow[]> {
-  const res = await gql<EntryResponse>(ENTRY_QUERY, { formId, unitId, fields })
-  return res.formEntries.rows.map((r) => ({
+  const rows = await fetchAllPages<EntryRowResult>(ENTRY_QUERY, { formId, unitId, fields })
+  return rows.map((r) => ({
     id: r.formEntry.id,
     version: r.formEntry.rowVersion,
     recordId: r.formEntry.record?.baseEntry.topId ?? '',
@@ -148,6 +145,7 @@ const COVERS: Record<string, string[]> = { RN: ['LPN'], CNA: ['Caregiver'], Care
 // ---------------------------------------------------------------- the whole picture
 
 export interface SchedEmployee extends Employee {
+  payrollId: string | null
   position: string
   payTypeLabel: string
   rateLabel: string
@@ -306,6 +304,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
         id: e.staffRecordId,
         name: e.fullName,
         positionIds: [position, ...(COVERS[position] ?? [])],
+        payrollId: e.payrollId,
         position,
         flsa: exempt ? 'exempt' : 'non_exempt',
         employmentType: type,
