@@ -502,9 +502,9 @@ async function main() {
     const mk = (e: typeof ana, p: Punch[], sh: Shift) => calculateTimecard({ employee: e, punches: p, shifts: [sh], differentials: [], settings: PLAIN, ...PERIOD })
     const pu = (id: string, a: string, b: string) => [punch('in', '2026-11-16', a, { employeeId: id }), punch('out', '2026-11-16', b, { employeeId: id })]
     const cards = [mk(ana, pu('e1', '06:00', '14:00'), s1), mk(bo, [punch('in', '2026-11-16', '06:00', { employeeId: 'e2' })], s2), mk(cy, pu('e3', '06:00', '14:00'), s3)]
-    const sum = summarizePeriod({ cards, employees: [ana, bo, cy], savedStatuses: { e1: 'supervisor_approved' }, shifts: [s1, s2, s3], periodStart: '2026-11-15', periodEnd: '2026-11-28', today: '2026-12-01', weekBudget: { hours: 100, dollars: 1000, agencyCap: null }, periodDays: 14 })
+    const sum = summarizePeriod({ cards, employees: [ana, bo, cy], savedStatuses: { e1: 'director_approved' }, shifts: [s1, s2, s3], periodStart: '2026-11-15', periodEnd: '2026-11-28', today: '2026-12-01', weekBudget: { hours: 100, dollars: 1000, agencyCap: null }, periodDays: 14 })
     assert.deepEqual(sum.rows.map((r) => [r.employeeId, r.state]), [['e1', 'approved'], ['e2', 'needs_fixing'], ['e3', 'ready']])
-    assert.deepEqual(sum.counts, { all: 3, needs_fixing: 1, ready: 1, approved: 1 })
+    assert.deepEqual(sum.counts, { all: 3, needs_fixing: 1, ready: 1, awaiting_director: 0, approved: 1 })
     assert.equal(sum.kpis.payrollCards, 2)
     assert.equal(sum.kpis.approved, 1)
     assert.equal(sum.kpis.openExceptions, 1)

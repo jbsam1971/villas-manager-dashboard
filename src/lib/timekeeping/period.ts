@@ -6,13 +6,16 @@ import type { Employee, LaborBudget, Shift } from '../scheduling/types.ts'
 import { WORKING_STATUSES } from '../scheduling/types.ts'
 import type { EmployeeTimecard } from './types.ts'
 
-export type CardState = 'approved' | 'needs_fixing' | 'ready'
+/** approved = the director signed off (or it was exported); awaiting_director = a supervisor approved it. */
+export type CardState = 'approved' | 'awaiting_director' | 'needs_fixing' | 'ready'
 export type SavedStatus = 'open' | 'employee_confirmed' | 'supervisor_approved' | 'director_approved' | 'exported'
 
 export interface CardSummary {
   employeeId: string
   isAgency: boolean
   state: CardState
+  /** The employee confirmed this card (it is still waiting for a supervisor). */
+  confirmed: boolean
   workedHours: number
   overtimeHours: number
   gross: number
@@ -38,10 +41,10 @@ export interface PeriodKpis {
 export interface PeriodSummary {
   rows: CardSummary[]
   kpis: PeriodKpis
-  counts: { all: number; needs_fixing: number; ready: number; approved: number }
+  counts: { all: number; needs_fixing: number; ready: number; awaiting_director: number; approved: number }
 }
 
-const APPROVED: SavedStatus[] = ['supervisor_approved', 'director_approved', 'exported']
+const FINAL: SavedStatus[] = ['director_approved', 'exported']
 
 export function summarizePeriod(input: {
   cards: EmployeeTimecard[]
@@ -60,12 +63,13 @@ export function summarizePeriod(input: {
   const rows: CardSummary[] = input.cards.map((c) => {
     const status = saved[c.employeeId] ?? 'open'
     const blocking = c.blocking + (input.pendingRequests?.[c.employeeId] ?? 0)
-    const state: CardState = blocking > 0 ? 'needs_fixing' : APPROVED.includes(status) ? 'approved' : 'ready'
+    const state: CardState = blocking > 0 ? 'needs_fixing' : FINAL.includes(status) ? 'approved' : status === 'supervisor_approved' ? 'awaiting_director' : 'ready'
     const ot = (c.totals.OT?.hours ?? 0) + (c.totals.DT?.hours ?? 0)
     return {
       employeeId: c.employeeId,
       isAgency: c.isAgency,
       state,
+      confirmed: status === 'employee_confirmed',
       workedHours: c.paidHours,
       overtimeHours: Math.round(ot * 100) / 100,
       gross: c.grossPay,
@@ -103,6 +107,7 @@ export function summarizePeriod(input: {
       all: rows.length,
       needs_fixing: rows.filter((r) => r.state === 'needs_fixing').length,
       ready: rows.filter((r) => r.state === 'ready').length,
+      awaiting_director: rows.filter((r) => r.state === 'awaiting_director').length,
       approved: rows.filter((r) => r.state === 'approved').length,
     },
   }

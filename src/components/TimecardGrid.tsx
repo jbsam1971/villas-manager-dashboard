@@ -32,6 +32,8 @@ interface Props {
   periodId?: string
   /** Editing and resolving write to the platform; the employee tab shows the same card read-only. */
   editable: boolean
+  /** What happened to the saved card (signed, reopened, ...), shown with the other changes. */
+  extraLog?: Array<{ at: number; by: string; text: string }>
   onChanged: () => void
 }
 
@@ -47,7 +49,7 @@ function scheduledLabel(l: TimecardLine): string {
   return `${type} ${clockLabel(startMin)}–${clockLabel(endMin)}`
 }
 
-export function TimecardGrid({ data, card, employee, periodStart, periodEnd, periodId, editable, onChanged }: Props) {
+export function TimecardGrid({ data, card, employee, periodStart, periodEnd, periodId, editable, extraLog = [], onChanged }: Props) {
   const [drafts, setDrafts] = useState<Record<string, string>>({})
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [pending, setPending] = useState<Pending | null>(null)
@@ -121,6 +123,7 @@ export function TimecardGrid({ data, card, employee, periodStart, periodEnd, per
     run(() => resolveException({ key: e.key, employeeId: employee.id, employeeName: employee.name, date: e.date, shiftId: e.shiftId, type: e.type, details: e.details, resolution, resolvedBy: MANAGER, periodId }))
 
   const log = [
+    ...extraLog,
     ...data.adjustments
       .filter((a) => a.employeeId === employee.id && a.status === 'approved')
       .map((a) => ({ at: a.decidedAt ?? 0, text: `${a.kind === 'add' ? 'Added' : 'Changed'} a punch${a.oldValue ? ` from ${a.oldValue}` : ''} to ${a.newValue ?? ''}. Reason: ${a.reason || 'none given'}`, by: a.approvedBy ?? a.requestedBy })),

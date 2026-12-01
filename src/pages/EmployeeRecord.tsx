@@ -7,6 +7,7 @@ import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { TimecardGrid } from '../components/TimecardGrid.tsx'
+import { ledgerBalance, parseLog } from '../lib/timekeeping/approvals.ts'
 import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
 import type { PeriodCards, TimekeepingData } from '../lib/timekeeping/data.ts'
 import { dateOfMinute } from '../lib/timekeeping/engine.ts'
@@ -421,10 +422,40 @@ function TimeAttendanceTab({ d }: { d: EmployeeDetail }) {
   const card = state.cards.cards.find((c) => c.employeeId === d.employee.staffRecordId)
   const emp = state.cards.employees.find((e) => e.id === d.employee.staffRecordId)
   if (!card || !emp) return <TimeTab d={d} />
+  const saved = state.data.savedTimecards.find((t) => t.periodId === state.periodId && t.employeeId === emp.id)
+  const ledger = state.data.balances.filter((b) => b.employeeId === emp.id).map((b) => ({ employeeId: b.employeeId, type: b.type, entry: b.entry, hours: b.hours, periodId: b.periodId }))
+  const recent = state.data.balances.filter((b) => b.employeeId === emp.id).slice(-6).reverse()
+  const stage = !saved || saved.status === 'open' ? 'Not signed yet' : saved.status === 'employee_confirmed' ? 'Confirmed by the employee, waiting for a supervisor' : saved.status === 'supervisor_approved' ? 'Approved by a supervisor, waiting for the director' : saved.status === 'director_approved' ? 'Approved: signed off by the director' : 'Sent to payroll'
   return (
-    <Panel title={`Time & attendance: pay period ${state.start.slice(5).replace('-', '/')} to ${state.end.slice(5).replace('-', '/')}`} aside={<span class="staff-count">Same card as the Timecards screen. Punches never change; fixes become adjustments.</span>}>
-      <TimecardGrid data={state.data} card={card} employee={emp} periodStart={state.start} periodEnd={state.end} periodId={state.periodId} editable={false} onChanged={() => setReloadKey((n) => n + 1)} />
-    </Panel>
+    <>
+      <Panel title={`Time & attendance: pay period ${state.start.slice(5).replace('-', '/')} to ${state.end.slice(5).replace('-', '/')}`} aside={<span class="staff-count">Same card as the Timecards screen. Punches never change; fixes become adjustments.</span>}>
+        <p class="staff-note" style="margin: 0 0 8px">
+          Approval: <b>{stage}</b>
+        </p>
+        <TimecardGrid data={state.data} card={card} employee={emp} periodStart={state.start} periodEnd={state.end} periodId={state.periodId} editable={false} extraLog={parseLog(saved?.changeLog)} onChanged={() => setReloadKey((n) => n + 1)} />
+      </Panel>
+      <Panel title="Sick and PTO balances">
+        <span class="clock-line">
+          <span>PTO balance</span>
+          <b>{ledgerBalance(ledger, emp.id, 'pto').toFixed(2)} h</b>
+        </span>
+        <span class="clock-line">
+          <span>Sick time balance</span>
+          <b>{ledgerBalance(ledger, emp.id, 'sick').toFixed(2)} h</b>
+        </span>
+        {recent.length > 0 && (
+          <ul class="staff-note" style="margin: 8px 0 0; padding-left: 18px">
+            {recent.map((b) => (
+              <li key={b.id}>
+                {b.date ? `${b.date.slice(5).replace('-', '/')} ` : ''}
+                {b.type === 'pto' ? 'PTO' : 'Sick'} {b.entry}: {b.hours > 0 ? '+' : ''}
+                {b.hours} h
+              </li>
+            ))}
+          </ul>
+        )}
+      </Panel>
+    </>
   )
 }
 

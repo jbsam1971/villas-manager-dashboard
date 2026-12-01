@@ -3,6 +3,10 @@ import { fetchEmployeeDetail } from '../lib/staff.ts'
 import { addDays } from '../lib/scheduling/calc.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { PinDialog } from '../components/PinDialog.tsx'
+import { canSign, hasDrifted, ledgerBalance } from '../lib/timekeeping/approvals.ts'
+import type { LedgerRow } from '../lib/timekeeping/approvals.ts'
+import { saveSignature } from '../lib/timekeeping/approvalsData.ts'
 import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
 import type { TimekeepingData } from '../lib/timekeeping/data.ts'
 import { deviceFor, fetchClockSetup, queuedToWrite, recordPunch, submitFixRequest } from '../lib/timekeeping/clock.ts'
@@ -131,6 +135,7 @@ export function TimeClockPhone() {
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
   const [fix, setFix] = useState<{ prefill?: { date: string; type: PunchType; time: string } } | null>(null)
+  const [confirming, setConfirming] = useState(false)
 
   const fail = (err: unknown) => setError({ message: err instanceof Error ? err.message : String(err), code: err instanceof GqlError ? err.code : undefined })
 
@@ -281,7 +286,19 @@ export function TimeClockPhone() {
     .filter((e) => (e.type === 'missed_out' || e.type === 'missed_in') && e.status === 'open')
     .filter((e) => !pendingFixes.some((a) => a.newTime !== null && (dateOfMinute(a.newTime) === e.date || dateOfMinute(a.newTime) === addDays(e.date, 1))))
   const mine = tk.adjustments.filter((a) => a.employeeId === selected && a.via === 'employee').sort((a, b) => (b.requestedAt ?? 0) - (a.requestedAt ?? 0)).slice(0, 4)
-  const pto = tk.balances.filter((b) => b.employeeId === selected && b.type === 'pto').reduce((sum, b) => sum + (b.entry.startsWith('used') || b.entry.startsWith('payout') ? -Math.abs(b.hours) : b.hours), 0)
+  const ledger: LedgerRow[] = tk.balances.map((b) => ({ employeeId: b.employeeId, type: b.type, entry: b.entry, hours: b.hours, periodId: b.periodId }))
+  const pto = ledgerBalance(ledger, selected, 'pto')
+  const sick = ledgerBalance(ledger, selected, 'sick')
+
+  // The timecard to confirm: the latest pay period that has ended and has this person on it.
+  const endedPeriod = [...tk.periods].filter((p) => p.end < today).pop()
+  const endedCard = endedPeriod ? computePeriod(tk, endedPeriod.start, endedPeriod.end).cards.find((c) => c.employeeId === selected) : undefined
+  const endedSaved = endedPeriod ? tk.savedTimecards.find((t) => t.periodId === endedPeriod.id && t.employeeId === selected) : undefined
+  const endedStatus = endedSaved && endedCard && hasDrifted(endedSaved, endedCard) && endedSaved.status !== 'exported' ? 'open' : (endedSaved?.status ?? 'open')
+  const confirmVerdict =
+    endedPeriod && endedCard
+      ? canSign('confirm', { status: endedStatus, blocking: endedCard.blocking + pendingFixes.length, isAgency: endedCard.isAgency, periodEnded: true, periodState: endedPeriod.status })
+      : null
 
   const actions = availableActions(status.state)
 
@@ -416,6 +433,30 @@ export function TimeClockPhone() {
           </section>
         )}
 
+        {endedPeriod && endedCard && !endedCard.isAgency && (
+          <section class="staff-panel clock-lines">
+            <b>
+              Your timecard · {shortDate(endedPeriod.start)} – {shortDate(endedPeriod.end)}
+            </b>
+            <span class="clock-line">
+              <span>Hours</span>
+              <b>{endedCard.paidHours.toFixed(2)} h</b>
+            </span>
+            {endedStatus === 'open' ? (
+              <>
+                {confirmVerdict && !confirmVerdict.ok && <span class="staff-note">{confirmVerdict.reason}</span>}
+                <button type="button" class="staff-button staff-button-primary" disabled={!confirmVerdict?.ok} onClick={() => setConfirming(true)}>
+                  Confirm my timecard
+                </button>
+              </>
+            ) : (
+              <span class="staff-note">
+                {endedStatus === 'employee_confirmed' ? 'You confirmed it. It is waiting for your supervisor.' : endedStatus === 'supervisor_approved' ? 'Your supervisor approved it. It is waiting for the director.' : 'Approved.'}
+              </span>
+            )}
+          </section>
+        )}
+
         <section class="staff-panel clock-lines">
           <b>This pay period</b>
           <span class="clock-line">
@@ -424,7 +465,11 @@ export function TimeClockPhone() {
           </span>
           <span class="clock-line">
             <span>PTO balance</span>
-            <b>{`${(Math.round(pto * 100) / 100).toFixed(2)} h`}</b>
+            <b>{`${pto.toFixed(2)} h`}</b>
+          </span>
+          <span class="clock-line">
+            <span>Sick time balance</span>
+            <b>{`${sick.toFixed(2)} h`}</b>
           </span>
           {credential && (
             <span class="clock-line" style="color: var(--db-status-error-ink); font-weight: 600">
@@ -432,6 +477,22 @@ export function TimeClockPhone() {
             </span>
           )}
         </section>
+
+        {confirming && endedPeriod && endedCard && (
+          <PinDialog
+            title="Confirm your timecard"
+            summary={[`${employee.name} · ${shortDate(endedPeriod.start)} – ${shortDate(endedPeriod.end)} · ${endedCard.paidHours.toFixed(2)} h`]}
+            signer={{ id: employee.id, name: employee.name, role: 'Employee' }}
+            confirmLabel="Confirm"
+            onSigned={async (record) => {
+              await saveSignature({ key: { employeeId: employee.id, employeeName: employee.name, periodId: endedPeriod.id, periodStart: endedPeriod.start }, saved: endedSaved, card: endedCard, step: 'confirm', signature: record })
+              setConfirming(false)
+              setOutcome({ tone: 'ok', title: 'Timecard confirmed', lines: [`Signature ${record.signatureId}. Your supervisor will review it next.`], warnings: [], checks: [] })
+              setReloadKey((n) => n + 1)
+            }}
+            onCancel={() => setConfirming(false)}
+          />
+        )}
 
         <details class="staff-panel clock-sim">
           <summary>Testing tools (stand in for a real phone)</summary>

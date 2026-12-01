@@ -1,0 +1,86 @@
+.pin-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(7, 27, 51, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.pin-dialog {
+  width: min(440px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  background: #fff;
+  border-radius: 8px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 12px 40px rgba(7, 27, 51, 0.35);
+}
+
+.pin-dialog h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 500;
+}
+
+.pin-dialog p {
+  margin: 0;
+}
+
+.pin-summary {
+  font-size: 14px;
+}
+
+.pin-who {
+  font-size: 14px;
+}
+
+.pin-attest {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+.pin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-500);
+}
+
+.pin-field input {
+  min-height: 48px;
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  font: inherit;
+  font-size: 20px;
+  letter-spacing: 0.3em;
+  padding: 0 12px;
+}
+
+.pin-error {
+  color: #8f1d22;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.pin-demo {
+  font-size: 12px;
+  color: var(--db-status-warn-ink);
+  background: var(--db-status-warn-soft);
+  border-radius: 4px;
+  padding: 8px 10px;
+}
+
+.pin-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}

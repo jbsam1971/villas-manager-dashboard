@@ -123,9 +123,25 @@ export interface SavedTimecard {
   employeeId: string
   periodId: string
   status: 'open' | 'employee_confirmed' | 'supervisor_approved' | 'director_approved' | 'exported'
+  /** The hours and pay saved when it was last signed: used to notice if punches changed afterwards. */
+  paidHours: number | null
+  grossPay: number | null
+  confirmedAt: number | null
+  confirmedSig: string | null
+  supervisorBy: string | null
+  supervisorAt: number | null
+  supervisorSig: string | null
+  directorBy: string | null
+  directorAt: number | null
+  directorSig: string | null
+  reopened: number
+  /** JSON list of what happened to this card (see approvals.ts parseLog). */
+  changeLog: string | null
 }
 
 export interface BalanceRow {
+  id: string
+  periodId: string | null
   employeeId: string
   type: 'pto' | 'sick'
   entry: string
@@ -216,7 +232,8 @@ export async function fetchTimekeepingData(): Promise<TimekeepingData> {
     readRows(FORM.punch, FIELD.punch),
     readRows(FORM.adjustment, FIELD.adjustment),
     readRows(FORM.exception, FIELD.exception),
-    readRows(FORM.timecard, { employeeId: FIELD.timecard.employeeId, periodId: FIELD.timecard.periodId, status: FIELD.timecard.status }),
+    // Everything except the cached lines (large, and only needed when exporting).
+    readRows(FORM.timecard, Object.fromEntries(Object.entries(FIELD.timecard).filter(([k]) => k !== 'lines'))),
     readRows(FORM.balance, FIELD.balance),
   ])
 
@@ -312,7 +329,25 @@ export async function fetchTimekeepingData(): Promise<TimekeepingData> {
       if (!employeeId || !periodId) return null
       const st = lower(text(r.data, 'Status'))
       const status: SavedTimecard['status'] = st.startsWith('export') ? 'exported' : st.startsWith('director') ? 'director_approved' : st.startsWith('supervisor') ? 'supervisor_approved' : st.startsWith('employee') ? 'employee_confirmed' : 'open'
-      return { id: r.id, version: r.version, employeeId, periodId, status }
+      return {
+        id: r.id,
+        version: r.version,
+        employeeId,
+        periodId,
+        status,
+        paidHours: num(r.data, 'Paid Hours'),
+        grossPay: num(r.data, 'Gross Pay'),
+        confirmedAt: platformToMinute(text(r.data, 'Confirmed At')),
+        confirmedSig: text(r.data, 'Confirmed Signature ID'),
+        supervisorBy: text(r.data, 'Supervisor Approved By'),
+        supervisorAt: platformToMinute(text(r.data, 'Supervisor Approved At')),
+        supervisorSig: text(r.data, 'Supervisor Signature ID'),
+        directorBy: text(r.data, 'Director Approved By'),
+        directorAt: platformToMinute(text(r.data, 'Director Approved At')),
+        directorSig: text(r.data, 'Director Signature ID'),
+        reopened: num(r.data, 'Reopened Count') ?? 0,
+        changeLog: text(r.data, 'Change Log'),
+      }
     })
     .filter((t): t is SavedTimecard => t !== null)
 
@@ -320,7 +355,7 @@ export async function fetchTimekeepingData(): Promise<TimekeepingData> {
     .map((r): BalanceRow | null => {
       const employeeId = text(r.data, 'Employee ID')
       if (!employeeId) return null
-      return { employeeId, type: lower(text(r.data, 'Balance Type')) === 'sick' ? 'sick' : 'pto', entry: lower(text(r.data, 'Entry Type')), date: isoOf(text(r.data, 'Entry Date')), hours: num(r.data, 'Hours') ?? 0 }
+      return { id: r.id, periodId: text(r.data, 'Pay Period ID'), employeeId, type: lower(text(r.data, 'Balance Type')) === 'sick' ? 'sick' : 'pto', entry: lower(text(r.data, 'Entry Type')), date: isoOf(text(r.data, 'Entry Date')), hours: num(r.data, 'Hours') ?? 0 }
     })
     .filter((b): b is BalanceRow => b !== null)
 
