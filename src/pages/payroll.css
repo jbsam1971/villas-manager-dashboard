@@ -214,3 +214,31 @@
     grid-template-columns: 1fr 1fr;
   }
 }
+
+/* API and webhooks tab. */
+
+.api-secret {
+  border: 2px solid var(--db-status-warn-ink);
+  background: var(--db-status-warn-soft);
+}
+
+.api-secret code {
+  font-size: 14px;
+  word-break: break-all;
+}
+
+.api-checks {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.api-checks legend {
+  font-size: 13px;
+  color: var(--ink-500);
+  padding: 0;
+  margin-bottom: 4px;
+}
