@@ -1,0 +1,247 @@
+/* Timecards screen. Builds on staff.css and schedule.css. */
+
+.tc-period {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.tc-period h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.tc-export {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-end;
+  max-width: 300px;
+  text-align: right;
+}
+
+.tc-layout {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 1000px) {
+  .tc-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tc-filters .sch-seg-btn {
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.tc-person {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.tc-person:hover {
+  border-color: var(--blu-500, #1267ff);
+}
+
+.tc-person-on {
+  border-color: var(--blu-500, #1267ff);
+  background: var(--blu-050);
+}
+
+.tc-person-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.tc-detail {
+  min-width: 0;
+}
+
+.tc-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.tc-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tc-wrap {
+  overflow-x: auto;
+}
+
+.tc-grid {
+  min-width: 980px;
+  display: flex;
+  flex-direction: column;
+}
+
+.tc-row {
+  display: grid;
+  grid-template-columns: 130px 130px 110px 110px 70px 90px minmax(130px, 1fr) minmax(220px, 1.6fr);
+  gap: 8px;
+  align-items: start;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--ink-100);
+  font-size: 14px;
+}
+
+.tc-head {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  border-bottom: 1px solid var(--db-border-strong);
+}
+
+.tc-weekhead {
+  padding: 8px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+  background: var(--ink-050);
+}
+
+.tc-off {
+  color: var(--ink-500);
+}
+
+.tc-row-bad {
+  background: var(--db-status-error-soft);
+}
+
+.tc-day {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tc-span2 {
+  grid-column: span 2;
+}
+
+.tc-time {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tc-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 8px;
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  font: inherit;
+  font-size: 14px;
+  background: #fff;
+  box-sizing: border-box;
+}
+
+.tc-input:focus {
+  outline: 2px solid var(--blu-500, #1267ff);
+  outline-offset: 1px;
+}
+
+.tc-error {
+  color: var(--db-status-error-ink);
+  font-size: 12px;
+}
+
+.tc-exc {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tc-exc-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.tc-small {
+  min-height: 32px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.tc-pending {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tc-reason {
+  flex: 1 1 240px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  font: inherit;
+}
+
+.tc-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+
+.tc-total {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: var(--ink-050);
+  border-radius: 4px;
+}
+
+.tc-total-gross {
+  background: var(--blu-050);
+}
+
+.tc-log {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

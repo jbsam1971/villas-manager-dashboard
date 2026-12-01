@@ -145,6 +145,8 @@ const COVERS: Record<string, string[]> = { RN: ['LPN'], CNA: ['Caregiver'], Care
 // ---------------------------------------------------------------- the whole picture
 
 export interface SchedEmployee extends Employee {
+  /** The HR base-entry id the employee pages are addressed by (`/staff/:recordId`). */
+  recordId: string
   payrollId: string | null
   position: string
   payTypeLabel: string
@@ -304,6 +306,7 @@ export async function fetchScheduleData(): Promise<ScheduleData> {
         id: e.staffRecordId,
         name: e.fullName,
         positionIds: [position, ...(COVERS[position] ?? [])],
+        recordId: e.recordId,
         payrollId: e.payrollId,
         position,
         flsa: exempt ? 'exempt' : 'non_exempt',

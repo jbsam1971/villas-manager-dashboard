@@ -339,7 +339,7 @@ export function StaffSchedule() {
                   return (
                     <div class="sch-row" role="row" key={e.id}>
                       <div class="sch-name" role="rowheader">
-                        <Link href={`/staff/${encodeURIComponent(e.id)}`} class="sch-person">
+                        <Link href={`/staff/${encodeURIComponent(e.recordId)}`} class="sch-person">
                           {e.name}
                         </Link>
                         <span class="staff-sub">

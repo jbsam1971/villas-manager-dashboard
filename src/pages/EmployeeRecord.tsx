@@ -6,7 +6,12 @@ import type { EmployeeDetail, Section, CredentialStatus } from '../lib/staff.ts'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { TimecardGrid } from '../components/TimecardGrid.tsx'
+import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeeping/data.ts'
+import type { PeriodCards, TimekeepingData } from '../lib/timekeeping/data.ts'
+import { dateOfMinute } from '../lib/timekeeping/engine.ts'
 import './staff.css'
+import './timecards.css'
 
 type LoadState =
   | { status: 'loading' }
@@ -387,6 +392,42 @@ function TimeTab({ d }: { d: EmployeeDetail }) {
   )
 }
 
+/** Time & attendance: this person's timecard for the latest pay period with punches, the same card the Timecards screen shows. */
+function TimeAttendanceTab({ d }: { d: EmployeeDetail }) {
+  const [state, setState] = useState<{ status: 'loading' } | { status: 'none' } | { status: 'ready'; data: TimekeepingData; start: string; end: string; periodId: string; cards: PeriodCards }>({ status: 'loading' })
+  const [reloadKey, setReloadKey] = useState(0)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchTimekeepingData()
+      .then((data) => {
+        if (cancelled) return
+        const today = new Date()
+        const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+        const has = (a: string, b: string) => data.punches.some((p) => p.employeeId === d.employee.staffRecordId && dateOfMinute(p.at) >= a && dateOfMinute(p.at) <= b)
+        const period = [...data.periods].reverse().find((p) => has(p.start, p.end))
+        if (!period) return setState({ status: 'none' })
+        const cards = computePeriod(data, period.start, period.end, period.end >= iso ? nowMinutes() : undefined)
+        setState({ status: 'ready', data, start: period.start, end: period.end, periodId: period.id, cards })
+      })
+      .catch(() => !cancelled && setState({ status: 'none' }))
+    return () => {
+      cancelled = true
+    }
+  }, [d.employee.staffRecordId, reloadKey])
+
+  if (state.status === 'loading') return <p class="staff-muted">Loading time and attendance…</p>
+  if (state.status === 'none') return <TimeTab d={d} />
+  const card = state.cards.cards.find((c) => c.employeeId === d.employee.staffRecordId)
+  const emp = state.cards.employees.find((e) => e.id === d.employee.staffRecordId)
+  if (!card || !emp) return <TimeTab d={d} />
+  return (
+    <Panel title={`Time & attendance: pay period ${state.start.slice(5).replace('-', '/')} to ${state.end.slice(5).replace('-', '/')}`} aside={<span class="staff-count">Same card as the Timecards screen. Punches never change; fixes become adjustments.</span>}>
+      <TimecardGrid data={state.data} card={card} employee={emp} periodStart={state.start} periodEnd={state.end} periodId={state.periodId} editable={false} onChanged={() => setReloadKey((n) => n + 1)} />
+    </Panel>
+  )
+}
+
 function TimeOffTab({ d }: { d: EmployeeDetail }) {
   return (
     <Panel title="Time off requests">
@@ -559,7 +600,7 @@ export function EmployeeRecord({ id }: { id?: string }) {
       {tab === 'overview' && <OverviewTab d={d} go={setTab} />}
       {tab === 'pay' && <PayTab d={d} />}
       {tab === 'creds' && <CredsTab d={d} />}
-      {tab === 'time' && <TimeTab d={d} />}
+      {tab === 'time' && <TimeAttendanceTab d={d} />}
       {tab === 'off' && <TimeOffTab d={d} />}
       {tab === 'performance' && <PerformanceTab d={d} />}
       {tab === 'onboarding' && <ComingTab title="Onboarding" body="An onboarding checklist isn't set up in this community yet. It will list offer letter, background check, I-9 and W-4, handbook, orientation and competency check-off." />}

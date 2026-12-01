@@ -9,6 +9,8 @@ import type { Differential, Employee, Shift } from '../src/lib/scheduling/types.
 import { applyAdjustments, calculateTimecard, dateOfMinute, minuteOfDate } from '../src/lib/timekeeping/engine.ts'
 import type { CalcInput, Punch, PunchType, Resolution, TimekeepingSettings } from '../src/lib/timekeeping/types.ts'
 import { DEFAULT_TIMEKEEPING } from '../src/lib/timekeeping/types.ts'
+import { readyForPayroll, summarizePeriod } from '../src/lib/timekeeping/period.ts'
+import { clockText, parseClockInput, resolveTargetMinute } from '../src/lib/timekeeping/display.ts'
 
 let passed = 0
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -458,6 +460,69 @@ async function main() {
     const r = run([...worked('2026-11-17', '06:00', '14:00'), ...worked('2026-11-18', '06:00', '14:00')], [shift('2026-11-17', '06:00', '14:00'), shift('2026-11-18', '06:00', '14:00')], { employee: e })
     assert.equal(r.lines[0].codes.REG?.amount, 160)
     assert.equal(r.lines[1].codes.REG?.amount, 200)
+  })
+
+  console.log('Typed times')
+  await test('typed times are read in the usual ways, and rubbish is refused', () => {
+    assert.equal(parseClockInput('2:05 PM'), 14 * 60 + 5)
+    assert.equal(parseClockInput('2:05pm'), 14 * 60 + 5)
+    assert.equal(parseClockInput('2:05p'), 14 * 60 + 5)
+    assert.equal(parseClockInput('14:05'), 14 * 60 + 5)
+    assert.equal(parseClockInput('12:00 AM'), 0)
+    assert.equal(parseClockInput('12:30 PM'), 12 * 60 + 30)
+    assert.equal(parseClockInput('2 pm'), 14 * 60)
+    assert.equal(parseClockInput('6:00'), 6 * 60)
+    assert.equal(parseClockInput('25:00'), null)
+    assert.equal(parseClockInput('2:75 PM'), null)
+    assert.equal(parseClockInput('13:00 PM'), null)
+    assert.equal(parseClockInput('later'), null)
+    assert.equal(clockText(14 * 60 + 5), '2:05 PM')
+    assert.equal(clockText(0), '12:00 AM')
+  })
+  await test('a typed clock-out becomes the next day for an overnight shift, and absurd lengths are refused', () => {
+    const line = { date: '2026-11-16', clockIn: at('2026-11-16', '22:00'), clockOut: at('2026-11-17', '06:00') }
+    const out = resolveTargetMinute(line, 'out', 6 * 60 + 30, 20)
+    assert.deepEqual(out, { ok: true, at: at('2026-11-17', '06:30') })
+    const sameDay = resolveTargetMinute({ date: '2026-11-16', clockIn: at('2026-11-16', '06:00'), clockOut: at('2026-11-16', '14:00') }, 'out', 14 * 60 + 30, 20)
+    assert.deepEqual(sameDay, { ok: true, at: at('2026-11-16', '14:30') })
+    assert.equal(resolveTargetMinute(line, 'in', 23 * 60, 20).ok, true)
+    assert.equal(resolveTargetMinute({ date: '2026-11-16', clockIn: at('2026-11-16', '06:00'), clockOut: at('2026-11-16', '14:00') }, 'in', 15 * 60, 20).ok, false)
+    assert.equal(resolveTargetMinute({ date: '2026-11-16', clockIn: at('2026-11-16', '06:00'), clockOut: null }, 'out', 6 * 60 + 1, 20).ok, true)
+    assert.equal(resolveTargetMinute({ date: '2026-11-16', clockIn: at('2026-11-16', '06:00'), clockOut: null }, 'out', 5 * 60, 20).ok, false)
+  })
+
+  console.log('Period summary')
+  await test('each card is needs fixing, ready or approved, and the summary cards add up', () => {
+    const ana = emp({ id: 'e1', name: 'Ana' })
+    const bo = emp({ id: 'e2', name: 'Bo' })
+    const cy = emp({ id: 'e3', name: 'Cy', employmentType: 'agency', agencyRate: 30, baseRate: null })
+    const s1 = shift('2026-11-16', '06:00', '14:00', { employeeId: 'e1' })
+    const s2 = shift('2026-11-16', '06:00', '14:00', { employeeId: 'e2' })
+    const s3 = shift('2026-11-16', '06:00', '14:00', { employeeId: 'e3' })
+    const mk = (e: typeof ana, p: Punch[], sh: Shift) => calculateTimecard({ employee: e, punches: p, shifts: [sh], differentials: [], settings: PLAIN, ...PERIOD })
+    const pu = (id: string, a: string, b: string) => [punch('in', '2026-11-16', a, { employeeId: id }), punch('out', '2026-11-16', b, { employeeId: id })]
+    const cards = [mk(ana, pu('e1', '06:00', '14:00'), s1), mk(bo, [punch('in', '2026-11-16', '06:00', { employeeId: 'e2' })], s2), mk(cy, pu('e3', '06:00', '14:00'), s3)]
+    const sum = summarizePeriod({ cards, employees: [ana, bo, cy], savedStatuses: { e1: 'supervisor_approved' }, shifts: [s1, s2, s3], periodStart: '2026-11-15', periodEnd: '2026-11-28', today: '2026-12-01', weekBudget: { hours: 100, dollars: 1000, agencyCap: null }, periodDays: 14 })
+    assert.deepEqual(sum.rows.map((r) => [r.employeeId, r.state]), [['e1', 'approved'], ['e2', 'needs_fixing'], ['e3', 'ready']])
+    assert.deepEqual(sum.counts, { all: 3, needs_fixing: 1, ready: 1, approved: 1 })
+    assert.equal(sum.kpis.payrollCards, 2)
+    assert.equal(sum.kpis.approved, 1)
+    assert.equal(sum.kpis.openExceptions, 1)
+    assert.equal(sum.kpis.workedHours, 16)
+    assert.equal(sum.kpis.scheduledToDate, 24)
+    assert.equal(sum.kpis.grossPayroll, 160)
+    assert.equal(sum.kpis.budgetDollars, 2000)
+    assert.equal(sum.kpis.agencyDollars, 240)
+    assert.equal(readyForPayroll(sum), false)
+  })
+  await test('Send to payroll is allowed only when every payroll card is approved and nothing is open; agency workers do not count', () => {
+    const ana = emp({ id: 'e1' })
+    const s1 = shift('2026-11-16', '06:00', '14:00', { employeeId: 'e1' })
+    const card = calculateTimecard({ employee: ana, punches: [punch('in', '2026-11-16', '06:00', { employeeId: 'e1' }), punch('out', '2026-11-16', '14:00', { employeeId: 'e1' })], shifts: [s1], differentials: [], settings: PLAIN, ...PERIOD })
+    const base = { cards: [card], employees: [ana], shifts: [s1], periodStart: '2026-11-15', periodEnd: '2026-11-28', today: '2026-12-01', weekBudget: null, periodDays: 14 }
+    assert.equal(readyForPayroll(summarizePeriod({ ...base, savedStatuses: {} })), false)
+    assert.equal(readyForPayroll(summarizePeriod({ ...base, savedStatuses: { e1: 'director_approved' } })), true)
+    assert.equal(readyForPayroll(summarizePeriod({ ...base, cards: [], employees: [], savedStatuses: {} })), false)
   })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)
