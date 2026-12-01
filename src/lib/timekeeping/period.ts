@@ -53,11 +53,14 @@ export function summarizePeriod(input: {
   today: string
   weekBudget: LaborBudget | null
   periodDays: number
+  /** Punch fixes employees asked for that nobody has decided yet, by employee. They hold a card back like an open exception. */
+  pendingRequests?: Record<string, number>
 }): PeriodSummary {
   const saved = input.savedStatuses
   const rows: CardSummary[] = input.cards.map((c) => {
     const status = saved[c.employeeId] ?? 'open'
-    const state: CardState = c.blocking > 0 ? 'needs_fixing' : APPROVED.includes(status) ? 'approved' : 'ready'
+    const blocking = c.blocking + (input.pendingRequests?.[c.employeeId] ?? 0)
+    const state: CardState = blocking > 0 ? 'needs_fixing' : APPROVED.includes(status) ? 'approved' : 'ready'
     const ot = (c.totals.OT?.hours ?? 0) + (c.totals.DT?.hours ?? 0)
     return {
       employeeId: c.employeeId,
@@ -66,7 +69,7 @@ export function summarizePeriod(input: {
       workedHours: c.paidHours,
       overtimeHours: Math.round(ot * 100) / 100,
       gross: c.grossPay,
-      blocking: c.blocking,
+      blocking,
       invoice: Math.round(c.agencyLines.reduce((s, l) => s + l.amount, 0) * 100) / 100,
     }
   })

@@ -524,6 +524,20 @@ async function main() {
     assert.equal(readyForPayroll(summarizePeriod({ ...base, savedStatuses: { e1: 'director_approved' } })), true)
     assert.equal(readyForPayroll(summarizePeriod({ ...base, cards: [], employees: [], savedStatuses: {} })), false)
   })
+  await test('a punch fix the employee asked for and nobody has decided holds the card back like an open exception', () => {
+    const ana = emp({ id: 'e1' })
+    const s1 = shift('2026-11-16', '06:00', '14:00', { employeeId: 'e1' })
+    const card = calculateTimecard({ employee: ana, punches: [punch('in', '2026-11-16', '06:00', { employeeId: 'e1' }), punch('out', '2026-11-16', '14:00', { employeeId: 'e1' })], shifts: [s1], differentials: [], settings: PLAIN, ...PERIOD })
+    const base = { cards: [card], employees: [ana], shifts: [s1], periodStart: '2026-11-15', periodEnd: '2026-11-28', today: '2026-12-01', weekBudget: null, periodDays: 14, savedStatuses: {} }
+    assert.equal(summarizePeriod(base).rows[0].state, 'ready')
+    const held = summarizePeriod({ ...base, pendingRequests: { e1: 2 } })
+    assert.equal(held.rows[0].state, 'needs_fixing')
+    assert.equal(held.rows[0].blocking, 2)
+    assert.equal(held.kpis.openExceptions, 2)
+    assert.equal(readyForPayroll(held), false)
+    // Someone else's pending request does not affect this card.
+    assert.equal(summarizePeriod({ ...base, pendingRequests: { other: 1 } }).rows[0].state, 'ready')
+  })
 
   console.log(`\n${passed} passed${process.exitCode ? ', some FAILED' : ''}`)
 }

@@ -80,6 +80,8 @@ export function Timecards() {
     const { cards, employees } = computePeriod(data, period.start, period.end, asOf)
     const savedStatuses: Record<string, SavedStatus> = {}
     for (const t of data.savedTimecards) if (t.periodId === period.id) savedStatuses[t.employeeId] = t.status
+    const pendingRequests: Record<string, number> = {}
+    for (const a of data.adjustments) if (a.status === 'pending') pendingRequests[a.employeeId] = (pendingRequests[a.employeeId] ?? 0) + 1
     const summary = summarizePeriod({
       cards,
       employees,
@@ -90,6 +92,7 @@ export function Timecards() {
       today,
       weekBudget: data.schedule.weekBudget,
       periodDays: data.periodSettings.periodDays,
+      pendingRequests,
     })
     return { period, cards, employees, summary }
   }, [data, periodIndex, today])

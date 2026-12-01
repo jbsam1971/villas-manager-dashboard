@@ -5,7 +5,7 @@ import { clockLabel } from '../lib/scheduling/sms.ts'
 import { minuteToPlatform } from '../lib/timekeeping/format.ts'
 import { dateOfMinute } from '../lib/timekeeping/engine.ts'
 import { CODE_LABEL, EXCEPTION_ACTIONS, EXCEPTION_LABEL, RESOLUTION_LABEL, clockText, codesText, orderedCodes, parseClockInput, resolveTargetMinute } from '../lib/timekeeping/display.ts'
-import { resolveException, saveAdjustment } from '../lib/timekeeping/data.ts'
+import { decideAdjustment, resolveException, saveAdjustment } from '../lib/timekeeping/data.ts'
 import type { TimekeepingData } from '../lib/timekeeping/data.ts'
 import type { EmployeeTimecard, TimeException, TimecardLine } from '../lib/timekeeping/types.ts'
 import type { SchedEmployee } from '../lib/scheduleData.ts'
@@ -13,6 +13,7 @@ import { formatMoney } from '../lib/formData.ts'
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const MANAGER = 'Manager'
+const NOUN = { in: 'a clock-in', out: 'a clock-out', break_start: 'a break start', break_end: 'a break end' }
 
 interface Pending {
   line: TimecardLine
@@ -54,6 +55,7 @@ export function TimecardGrid({ data, card, employee, periodStart, periodEnd, per
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
 
+  const requests = data.adjustments.filter((a) => a.employeeId === employee.id && a.status === 'pending')
   const exceptionByKey = new Map(card.exceptions.map((e) => [e.key, e]))
   const holidays = new Map(data.settings.holidays.map((h) => [h.date, h]))
   const days: string[] = []
@@ -132,6 +134,32 @@ export function TimecardGrid({ data, card, employee, periodStart, periodEnd, per
   return (
     <div class="tc-card">
       {card.isAgency && <p class="staff-attn staff-attn-info">Agency worker: hours are invoiced to the agency at the contract rate. Nothing here goes to payroll.</p>}
+
+      {requests.length > 0 && (
+        <div class="tc-requests">
+          <b>Punch fixes {employee.name.split(' ')[0]} asked for</b>
+          {requests.map((a) => (
+            <div key={a.id} class="tc-request">
+              <span>
+                {a.kind === 'add' ? 'Add' : 'Change'} {a.newType ? NOUN[a.newType] : 'a punch'}
+                {a.oldValue ? ` from ${a.oldValue}` : ''} to <b>{a.newTime !== null ? `${dateOfMinute(a.newTime).slice(5).replace('-', '/')} ${clockText(a.newTime)}` : '?'}</b>. Reason: {a.reason || 'none given'}
+              </span>
+              {editable ? (
+                <span class="tc-request-actions">
+                  <button type="button" class="staff-button staff-button-primary" disabled={busy} onClick={() => run(() => decideAdjustment(a, true, MANAGER))}>
+                    Approve
+                  </button>
+                  <button type="button" class="staff-button" disabled={busy} onClick={() => run(() => decideAdjustment(a, false, MANAGER))}>
+                    Deny
+                  </button>
+                </span>
+              ) : (
+                <span class="staff-muted">Waiting for a supervisor</span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       <div class="tc-wrap">
         <div class="tc-grid" role="table" aria-label={`Timecard for ${employee.name}`}>

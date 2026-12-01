@@ -1,0 +1,230 @@
+/* Phone time clock: what the clock card, the result of a punch, the offline queue and the Fix a punch form look like. */
+
+.clock-sub {
+  font-size: 14px;
+  color: #c6d4e6;
+}
+
+.clock-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.clock-status {
+  margin: 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--ink-500);
+}
+
+.clock-status[data-state='in'] {
+  color: var(--db-status-ok-ink);
+  font-weight: 600;
+}
+
+.clock-status[data-state='break'] {
+  color: var(--db-status-warn-ink);
+  font-weight: 600;
+}
+
+.clock-offline {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: var(--db-status-warn-soft);
+  color: var(--db-status-warn-ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.clock-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  background: var(--db-status-info-soft);
+  color: var(--db-status-info-ink);
+  font-size: 13px;
+}
+
+.clock-queue .staff-button {
+  align-self: flex-start;
+}
+
+.clock-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.clock-outcome b {
+  font-size: 14px;
+}
+
+.clock-outcome-ok {
+  background: var(--db-status-ok-soft);
+  color: var(--db-status-ok-ink);
+}
+
+.clock-outcome-refused {
+  background: var(--db-status-error-soft);
+  color: #5a1013;
+}
+
+.clock-outcome-queued,
+.clock-outcome-info {
+  background: var(--db-status-info-soft);
+  color: var(--db-status-info-ink);
+}
+
+.clock-warn {
+  font-weight: 600;
+  color: var(--db-status-warn-ink);
+}
+
+.clock-checks {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.clock-checks li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.clock-checks li > span {
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  flex: none;
+}
+
+.clock-checks li.ok > span {
+  background: #fff;
+  color: var(--db-status-ok-ink);
+}
+
+.clock-checks li.no > span {
+  background: #fff;
+  color: #8f1d22;
+}
+
+.clock-alert .staff-button {
+  align-self: flex-start;
+  margin-top: 4px;
+}
+
+.clock-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.clock-req-pending {
+  color: var(--db-status-warn-ink);
+}
+
+.clock-req-approved {
+  color: var(--db-status-ok-ink);
+}
+
+.clock-req-denied {
+  color: #8f1d22;
+}
+
+.clock-fix,
+.clock-sim {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.clock-sim summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.clock-sim[open] > summary {
+  margin-bottom: 4px;
+}
+
+.clock-fix label,
+.clock-sim label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--ink-500);
+}
+
+.clock-fix select,
+.clock-fix input,
+.clock-sim select,
+.clock-sim input {
+  min-height: 44px;
+  border: 1px solid var(--db-border-strong);
+  border-radius: 2px;
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  color: var(--ink-900, inherit);
+  padding: 0 10px;
+}
+
+.clock-two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.clock-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+.clock-seg button {
+  min-height: 44px;
+  border: 1px solid var(--db-border-strong);
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.clock-seg button.on {
+  background: var(--blu-500);
+  border-color: var(--blu-500);
+  color: #fff;
+  font-weight: 600;
+}
+
+.clock-seg button:disabled {
+  cursor: not-allowed;
+  color: var(--ink-500);
+}
+
+.clock-bad {
+  margin: 0;
+  color: #8f1d22;
+  font-size: 13px;
+  font-weight: 600;
+}

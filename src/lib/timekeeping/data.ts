@@ -7,7 +7,7 @@ import { fetchAllPages } from '../formRows.ts'
 import { DEMO_UNIT_ID } from '../rooms.ts'
 import { fetchScheduleData, minutesOf } from '../scheduleData.ts'
 import type { ScheduleData } from '../scheduleData.ts'
-import { createRow } from '../scheduleWrite.ts'
+import { createRow, updateRow } from '../scheduleWrite.ts'
 import { flag, num, text } from '../staff.ts'
 import type { FormEntryDataItem } from '../formData.ts'
 import { addDays, weekStartOf } from '../scheduling/calc.ts'
@@ -20,7 +20,7 @@ import type { EmployeeTimecard, ExceptionType, HolidayRule, Punch, PunchType, Re
 
 // ---------------------------------------------------------------- reading rows
 
-interface Row {
+export interface Row {
   id: string
   version: number
   data: FormEntryDataItem[]
@@ -37,7 +37,7 @@ const QUERY = `
   }
 `
 
-async function readRows(form: string, fields: Record<string, string>): Promise<Row[]> {
+export async function readRows(form: string, fields: Record<string, string>): Promise<Row[]> {
   try {
     const rows = await fetchAllPages<RowResult>(QUERY, { formId: form, unitId: DEMO_UNIT_ID, fields: Object.values(fields) })
     return rows.map((r) => ({ id: r.formEntry.id, version: r.formEntry.rowVersion, data: r.formEntry.data }))
@@ -90,6 +90,11 @@ export interface PeriodRow {
 
 export interface AdjustmentRow {
   id: string
+  version: number
+  employeeName: string
+  /** Where the request came from: "phone", "manager" and so on. */
+  via: string
+  requestedAt: number | null
   employeeId: string
   punchId: string | null
   kind: 'change' | 'add' | 'void'
@@ -261,6 +266,10 @@ export async function fetchTimekeepingData(): Promise<TimekeepingData> {
       const st = lower(text(r.data, 'Status'))
       return {
         id: r.id,
+        version: r.version,
+        employeeName: text(r.data, 'Employee Name') ?? '',
+        via: lower(text(r.data, 'Requested Via')),
+        requestedAt: platformToMinute(text(r.data, 'Requested At')),
         employeeId,
         punchId: text(r.data, 'Punch ID'),
         kind: kind.startsWith('add') ? 'add' : kind.startsWith('void') ? 'void' : 'change',
@@ -435,4 +444,19 @@ export async function saveAdjustment(args: {
     [F.signatureId]: 'demo-no-pin',
     [F.decidedAt]: now,
   })
+}
+
+/** A manager approves or denies a punch fix an employee asked for. Approving makes it count (the original punch stays). */
+export async function decideAdjustment(row: { id: string; version: number }, approve: boolean, by: string): Promise<void> {
+  const F = FIELD.adjustment
+  await updateRow(
+    row.id,
+    {
+      [F.status]: approve ? OPTION.adjustmentStatus.approved : OPTION.adjustmentStatus.denied,
+      [F.approvedBy]: by,
+      [F.signatureId]: 'demo-no-pin',
+      [F.decidedAt]: minuteToPlatform(nowMinutes()),
+    },
+    row.version,
+  )
 }

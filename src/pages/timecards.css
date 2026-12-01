@@ -245,3 +245,28 @@
   flex-direction: column;
   gap: 4px;
 }
+
+.tc-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+  border-radius: 8px;
+  background: var(--db-status-warn-soft);
+  color: var(--db-status-warn-ink);
+  font-size: 14px;
+}
+
+.tc-request {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tc-request-actions {
+  display: flex;
+  gap: 8px;
+}
