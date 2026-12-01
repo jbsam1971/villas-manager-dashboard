@@ -126,6 +126,7 @@ export function TimeClockPhone() {
   const [reloadKey, setReloadKey] = useState(0)
   const [tick, setTick] = useState(0)
   const [sim, setSim] = useState<Sim>(DEFAULT_SIM)
+  const patch = (p: Partial<Sim>) => setSim((cur) => ({ ...cur, ...p }))
   const [queue, setQueue] = useState<QueuedPunch[]>(loadQueue)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
@@ -267,7 +268,7 @@ export function TimeClockPhone() {
     })
     setBusy(null)
     if (result.failed.length > 0) setOutcome({ tone: 'refused', title: 'Some punches are still waiting', lines: [`${result.failed[0].message}. ${result.remaining.length} still on this phone; they will be tried again.`], warnings: [], checks: [] })
-    else setOutcome({ tone: 'ok', title: `${result.sent.length} saved punch${result.sent.length === 1 ? '' : 'es'} sent`, lines: sim.skew !== 0 ? [`This phone's clock was ${Math.abs(sim.skew)} minutes ${sim.skew > 0 ? 'ahead' : 'behind'}. The times were corrected, and a gap that large is flagged for your supervisor.`] : [], warnings: [], checks: [] })
+    else setOutcome({ tone: 'ok', title: `${result.sent.length} saved punch${result.sent.length === 1 ? '' : 'es'} sent`, lines: sim.skew !== 0 ? [`This phone's clock was ${Math.abs(sim.skew)} minutes ${sim.skew > 0 ? 'ahead' : 'behind'}. The times were corrected${Math.abs(sim.skew) > (tk?.settings.offlineGapMin ?? 10) ? ', and a gap that large is flagged for your supervisor.' : '.'}`] : [], warnings: [], checks: [] })
     setReloadKey((n) => n + 1)
   }
 
@@ -437,7 +438,7 @@ export function TimeClockPhone() {
           <p class="staff-note">A real phone supplies its own location, camera, connection and clock. These switches let each case be tried from a computer.</p>
           <label>
             Where am I
-            <select value={sim.location} onChange={(e) => setSim({ ...sim, location: (e.target as HTMLSelectElement).value as Sim['location'] })}>
+            <select value={sim.location} onChange={(e) => patch({ location: (e.target as HTMLSelectElement).value as Sim['location'] })}>
               <option value="inside">Inside the building</option>
               <option value="outside">Far from the building (about 3,600 ft)</option>
               <option value="blocked">Location blocked</option>
@@ -446,7 +447,7 @@ export function TimeClockPhone() {
           </label>
           <label>
             Photo
-            <select value={sim.photo} onChange={(e) => setSim({ ...sim, photo: (e.target as HTMLSelectElement).value as Sim['photo'] })}>
+            <select value={sim.photo} onChange={(e) => patch({ photo: (e.target as HTMLSelectElement).value as Sim['photo'] })}>
               <option value="match">Matches my badge</option>
               <option value="mismatch">Doesn't match</option>
               <option value="blocked">Camera blocked</option>
@@ -455,26 +456,26 @@ export function TimeClockPhone() {
           </label>
           <label>
             Connection
-            <select value={sim.online ? 'on' : 'off'} onChange={(e) => setSim({ ...sim, online: (e.target as HTMLSelectElement).value === 'on' })}>
+            <select value={sim.online ? 'on' : 'off'} onChange={(e) => patch({ online: (e.target as HTMLSelectElement).value === 'on' })}>
               <option value="on">Online</option>
               <option value="off">Offline</option>
             </select>
           </label>
           <label>
             This device
-            <select value={sim.device} onChange={(e) => setSim({ ...sim, device: (e.target as HTMLSelectElement).value as Sim['device'] })}>
+            <select value={sim.device} onChange={(e) => patch({ device: (e.target as HTMLSelectElement).value as Sim['device'] })}>
               <option value="registered">Set up for the time clock</option>
               <option value="unregistered">Not set up</option>
             </select>
           </label>
           <label>
             Pretend the time is
-            <input type="text" placeholder="real time" value={sim.clock} onInput={(e) => setSim({ ...sim, clock: (e.target as HTMLInputElement).value })} />
+            <input type="text" placeholder="real time" value={sim.clock} onInput={(e) => patch({ clock: (e.target as HTMLInputElement).value })} />
             {sim.clock.trim() && parsedClock === null && <span class="clock-bad">Type a time like 5:40 AM</span>}
           </label>
           <label>
             This phone's own clock is off by (minutes)
-            <input type="number" value={sim.skew} onInput={(e) => setSim({ ...sim, skew: Number((e.target as HTMLInputElement).value) || 0 })} />
+            <input type="number" value={sim.skew} onInput={(e) => patch({ skew: Number((e.target as HTMLInputElement).value) || 0 })} />
           </label>
           <p class="staff-note">Rules in force: clock in no more than {setup.policy.earlyToleranceMin} minutes early; late after {setup.policy.lateToleranceMin} minutes; within {setup.policy.radiusFeet} ft of the building; photo {setup.policy.photoRequired ? 'required' : 'not required'}. Device: {deviceName}.</p>
         </details>

@@ -5,7 +5,7 @@
 
 import type { Shift } from '../scheduling/types.ts'
 import { WORKING_STATUSES } from '../scheduling/types.ts'
-import { minuteOfDate } from './engine.ts'
+import { dateOfMinute, minuteOfDate } from './engine.ts'
 import { clockText } from './display.ts'
 import type { Punch, PunchType } from './types.ts'
 
@@ -159,6 +159,11 @@ export function matchShift(shifts: Shift[], employeeId: string, now: number, for
 }
 
 function minutesWord(n: number): string {
+  if (n >= 60) {
+    const h = Math.floor(n / 60)
+    const m = n % 60
+    return `${h} hour${h === 1 ? '' : 's'}${m ? ` ${m} minute${m === 1 ? '' : 's'}` : ''}`
+  }
   return n === 1 ? '1 minute' : `${n} minutes`
 }
 
@@ -227,7 +232,6 @@ export function checkPunch(a: PunchAttempt): PunchDecision {
       reasons.push(`It's too early. Your shift starts at ${clockText(w.start)}; you can clock in from ${clockText(earliest)}.`)
     } else if (a.at > w.start + a.policy.lateToleranceMin) {
       const late = a.at - w.start
-      checks.push({ label: `${minutesWord(late)} after your shift start`, ok: true })
       warnings.push(`You're ${minutesWord(late)} late. It will show as late on your timecard.`)
     } else {
       checks.push({ label: `Within ${minutesWord(a.policy.earlyToleranceMin)} of your shift`, ok: true })
@@ -242,7 +246,11 @@ export function checkPunch(a: PunchAttempt): PunchDecision {
 
 /** A short "what's next" line for the top of the clock card. */
 export function statusLine(status: ClockStatus, now: number): string {
-  if (status.state === 'out') return status.lastPunch?.type === 'out' && status.since !== null ? `Clocked out at ${clockText(status.since)}` : 'Not clocked in'
+  if (status.state === 'out') {
+    if (status.lastPunch?.type !== 'out' || status.since === null) return 'Not clocked in'
+    const day = dateOfMinute(status.since)
+    return day === dateOfMinute(now) ? `Clocked out at ${clockText(status.since)}` : `Last clocked out ${day.slice(5).replace('-', '/')} at ${clockText(status.since)}`
+  }
   const since = status.since ?? now
   const worked = Math.max(0, now - since)
   const dur = worked >= 60 ? `${Math.floor(worked / 60)} h ${worked % 60} min` : `${worked} min`

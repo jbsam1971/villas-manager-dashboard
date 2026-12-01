@@ -99,6 +99,18 @@ async function main() {
     assert.equal(statusLine({ state: 'in', since: inn.at, lastPunch: inn }, at('2026-11-18', '09:12')), 'On the clock since 6:00 AM (3 h 12 min)')
   })
 
+  await test('status line shows the day when the last clock-out was not today', () => {
+    const out = punch('out', '2026-11-30', '14:08')
+    assert.equal(statusLine({ state: 'out', since: out.at, lastPunch: out }, at('2026-12-01', '10:16')), 'Last clocked out 11/30 at 2:08 PM')
+    assert.equal(statusLine({ state: 'out', since: out.at, lastPunch: out }, at('2026-11-30', '15:00')), 'Clocked out at 2:08 PM')
+  })
+  await test('a very late clock-in says hours, not 256 minutes, and has no tick for it', () => {
+    const d = checkPunch(attempt({ at: at('2026-11-18', '10:16') }))
+    assert.equal(d.allowed, true)
+    assert.match(d.warnings[0], /4 hours 16 minutes late/)
+    assert.ok(d.checks.every((c) => c.ok))
+  })
+
   // ---- distance
   await test('distance: same point is zero; about 50 feet is near; miles away is far', () => {
     assert.equal(Math.round(distanceFeet(HOME, HOME)), 0)
