@@ -10,7 +10,7 @@
 // deliberately never fetched here (see requirements.md's Out of scope). Do
 // not add it.
 
-import { gql } from './gql.ts'
+import { fetchAllAsResponse } from './formRows.ts'
 import { DEMO_UNIT_ID, resolveResidentRecordTopIds } from './rooms.ts'
 import { getField, extractTextFromHtml, parseIntOrNull, getOptionText } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
@@ -138,8 +138,9 @@ const PRI_CONTACTS_FIELD_IDS = [
 // Identical shape to billing.ts's CHARGES_QUERY — reused as the single query
 // document for every form below, parameterized by formId/fields per call.
 const PROFILE_FORM_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 100) {
+  query($formId: String!, $unitId: String, $fields: [String!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+      totalSize
       rows {
         formEntry {
           record { baseEntry { topId } }
@@ -357,37 +358,37 @@ export async function fetchResidentProfile(residentTopId: string): Promise<Resid
 
   const [clientInfoData, admissionsData, diagnosesData, allergiesData, providersData, vitalSignsData, contactsData] =
     await Promise.all([
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: CLIENT_INFO_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: CLIENT_INFO_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: ADMISSIONS_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: ADMISSIONS_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: DIAGNOSES_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: DIAGNOSES_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: ALLERGIES_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: ALLERGIES_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: PROVIDERS_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: PROVIDERS_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: VITAL_SIGNS_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: VITAL_SIGNS_FIELD_IDS,
       }),
-      gql<ProfileQueryResponse>(PROFILE_FORM_QUERY, {
+      fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, {
         formId: PRI_CONTACTS_FORM_ID,
         unitId: DEMO_UNIT_ID,
         fields: PRI_CONTACTS_FIELD_IDS,

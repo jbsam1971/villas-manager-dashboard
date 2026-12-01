@@ -25,3 +25,8 @@ export async function fetchAllPages<R>(query: string, variables: Record<string, 
   for (const p of pages) rows.push(...p.formEntries.rows)
   return rows
 }
+
+/** Same as fetchAllPages, shaped like a single `formEntries` response so existing parsing code keeps working. */
+export async function fetchAllAsResponse<R>(query: string, variables: Record<string, unknown>): Promise<{ formEntries: { rows: R[] } }> {
+  return { formEntries: { rows: await fetchAllPages<R>(query, variables) } }
+}

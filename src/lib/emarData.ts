@@ -35,6 +35,7 @@
 //    EmarMedPass.tsx hides those UI bits when the data is empty rather than
 //    fabricating placeholder clinical values.
 
+import { fetchAllAsResponse } from './formRows.ts'
 import { gql, GqlError } from './gql.ts'
 import { DEMO_UNIT_ID, fetchRooms, resolveResidentRecordTopIds } from './rooms.ts'
 import { getField, getOptionText, extractTextFromHtml } from './formData.ts'
@@ -81,8 +82,8 @@ const FIELD_IDS = [
 // silently fails here too, untested but assumed consistent) and a `>=` / `<` pair across midnight
 // boundaries correctly narrows to exactly one day (confirmed: 68 rows for 11/25/2026 vs 174,679 total).
 const MAR_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!], $filter: [QueryFilterInput!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 500, filter: $filter) {
+  query($formId: String!, $unitId: String, $fields: [String!], $filter: [QueryFilterInput!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100, filter: $filter) {
       size
       totalSize
       rows {
@@ -112,14 +113,6 @@ interface MarRow {
     rowVersion: number
     record: { baseEntry: { topId: string } }
     data: FormEntryDataItem[]
-  }
-}
-
-interface MarQueryResponse {
-  formEntries: {
-    size: number
-    totalSize: number
-    rows: MarRow[]
   }
 }
 
@@ -327,7 +320,7 @@ export async function fetchTodaysMedPass(): Promise<TodaysMedPassResult> {
   const now = new Date()
   const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
 
-  const marData = await gql<MarQueryResponse>(MAR_QUERY, {
+  const marData = await fetchAllAsResponse<MarRow>(MAR_QUERY, {
     formId: MAR_FORM_ID,
     unitId: DEMO_UNIT_ID,
     fields: FIELD_IDS,

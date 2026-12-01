@@ -13,7 +13,7 @@
 // flagged, not a fabricated "assessment" date. "Care level" similarly has no
 // confirmed field yet, so it's left blank rather than invented.
 
-import { gql } from './gql.ts'
+import { fetchAllAsResponse } from './formRows.ts'
 import { DEMO_UNIT_ID, fetchRooms, resolveResidentRecordTopIds } from './rooms.ts'
 import { getField } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
@@ -23,8 +23,9 @@ const LABEL_DATE = 'Date'
 const LABEL_SHORT_WARNING = 'Short Warning'
 
 const WARNINGS_QUERY = `
-  query($formId: String!, $unitId: String) {
-    formEntries(formId: $formId, unitId: $unitId, count: 100) {
+  query($formId: String!, $unitId: String, $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+      totalSize
       rows {
         formEntry {
           record { baseEntry { topId } }
@@ -40,12 +41,6 @@ interface WarningRow {
     record: { baseEntry: { topId: string } }
     data: FormEntryDataItem[]
   } | null
-}
-
-interface WarningsQueryResponse {
-  formEntries: {
-    rows: WarningRow[]
-  }
 }
 
 /** `MM/DD/YYYY` (the only date shape confirmed live for this field) → Date, or null if unparseable. */
@@ -84,7 +79,7 @@ export async function fetchResidentsToWatch(): Promise<ResidentToWatch[]> {
   const occupiedWorksheetTopIds = rooms.flatMap((room) => room.residentTopIds)
   const residentRecordTopIds = await resolveResidentRecordTopIds(occupiedWorksheetTopIds)
 
-  const warningsData = await gql<WarningsQueryResponse>(WARNINGS_QUERY, {
+  const warningsData = await fetchAllAsResponse<WarningRow>(WARNINGS_QUERY, {
     formId: WARNINGS_FORM_ID,
     unitId: DEMO_UNIT_ID,
   })

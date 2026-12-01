@@ -4,7 +4,7 @@
 // data/logic instead of recomputing occupancy or the rent-roll total a
 // different way and risking the two pages disagreeing.
 
-import { gql } from './gql.ts'
+import { fetchAllAsResponse } from './formRows.ts'
 import { DEMO_UNIT_ID, fetchRooms, resolveResidentRecordTopIds } from './rooms.ts'
 import type { Room } from './rooms.ts'
 import { getField, extractTextFromHtml, parseMoneyOrNull } from './formData.ts'
@@ -45,8 +45,9 @@ const ANCILLARY_FIELD_IDS = [
 ]
 
 const CHARGES_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 100) {
+  query($formId: String!, $unitId: String, $fields: [String!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
+      totalSize
       rows {
         formEntry {
           record { baseEntry { topId } }
@@ -61,12 +62,6 @@ interface ChargeRow {
   formEntry: {
     record: { baseEntry: { topId: string } }
     data: FormEntryDataItem[]
-  }
-}
-
-interface ChargesQueryResponse {
-  formEntries: {
-    rows: ChargeRow[]
   }
 }
 
@@ -197,12 +192,12 @@ export interface ResidentBillingsResult {
 export async function fetchResidentBillings(): Promise<ResidentBillingsResult> {
   const [rooms, recurringData, ancillaryData] = await Promise.all([
     fetchRooms(),
-    gql<ChargesQueryResponse>(CHARGES_QUERY, {
+    fetchAllAsResponse<ChargeRow>(CHARGES_QUERY, {
       formId: RECURRING_FORM_ID,
       unitId: DEMO_UNIT_ID,
       fields: RECURRING_FIELD_IDS,
     }),
-    gql<ChargesQueryResponse>(CHARGES_QUERY, {
+    fetchAllAsResponse<ChargeRow>(CHARGES_QUERY, {
       formId: ANCILLARY_FORM_ID,
       unitId: DEMO_UNIT_ID,
       fields: ANCILLARY_FIELD_IDS,

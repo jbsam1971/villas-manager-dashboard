@@ -4,6 +4,7 @@
 // Jen's Sandbox during task 6 — see Occupancy.tsx's git history for that
 // discovery.
 
+import { fetchAllAsResponse } from './formRows.ts'
 import { gql } from './gql.ts'
 import { getField, parseIntOrNull, parseBooleanOrNull, extractTextFromHtml } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
@@ -28,8 +29,8 @@ const FIELD_IDS = [
 ]
 
 const ROOMS_QUERY = `
-  query($formId: String!, $unitId: String, $fields: [String!]) {
-    formEntries(formId: $formId, unitId: $unitId, count: 100) {
+  query($formId: String!, $unitId: String, $fields: [String!], $start: Int) {
+    formEntries(formId: $formId, unitId: $unitId, start: $start, count: 100) {
       size
       totalSize
       rows {
@@ -46,14 +47,6 @@ interface RoomRow {
   formEntry: {
     displayName: string
     data: FormEntryDataItem[]
-  }
-}
-
-interface RoomsQueryResponse {
-  formEntries: {
-    size: number
-    totalSize: number
-    rows: RoomRow[]
   }
 }
 
@@ -110,7 +103,7 @@ export function formatBeds(room: Room): string {
 
 /** Fetches every room in the Demo Unit community, parsed and naturally sorted by room name. */
 export async function fetchRooms(): Promise<Room[]> {
-  const data = await gql<RoomsQueryResponse>(ROOMS_QUERY, {
+  const data = await fetchAllAsResponse<RoomRow>(ROOMS_QUERY, {
     formId: ROOMS_FORM_ID,
     unitId: DEMO_UNIT_ID,
     fields: FIELD_IDS,

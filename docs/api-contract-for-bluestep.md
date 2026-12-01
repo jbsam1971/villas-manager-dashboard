@@ -1,8 +1,8 @@
 # Payroll API and webhooks: what BlueStep needs to host
 
-Status: code written and tested in `villas-manager-dashboard` (branch `api-v1`). It cannot be switched on without BlueStep because the sandbox cannot create endpoints, scheduled jobs or secret storage. This page says exactly what BlueStep has to provide. Plain words first, details after.
+Status: code written and tested in `manager-dashboard` (merged into main). It cannot be switched on without BlueStep because the sandbox cannot create endpoints, scheduled jobs or secret storage. This page says exactly what BlueStep has to provide. Plain words first, details after.
 
-(Copy this file to `The Villas/.claude/specs/time-attendance/api-contract-for-bluestep.md` next to the other time and attendance specs.)
+(Copy this file to `Manager Dashboard/.claude/specs/time-attendance/api-contract-for-bluestep.md` next to the other time and attendance specs.)
 
 ## In one paragraph
 
