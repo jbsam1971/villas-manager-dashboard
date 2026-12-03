@@ -7,6 +7,8 @@ import { AddResident } from './pages/AddResident.tsx'
 import { Providers } from './pages/Providers.tsx'
 import { ProviderRecord } from './pages/ProviderRecord.tsx'
 import { AddProvider } from './pages/AddProvider.tsx'
+import { ReportGroupPage, ReportsHub } from './pages/Reports.tsx'
+import { ReportPage } from './pages/ReportPage.tsx'
 import { ResidentProfile } from './pages/ResidentProfile.tsx'
 import { ResidentRecord } from './pages/ResidentRecord.tsx'
 import { Occupancy } from './pages/Occupancy.tsx'
@@ -149,6 +151,8 @@ export function App() {
   // Active Staff covers the list and each person's record; Discharged Staff is its own list.
   // Active Residents covers the list and each person's record; Former Residents and Add New Resident are their own pages.
   // Active Providers covers the list and each provider's page; Former Providers and Add New Provider are their own pages.
+  // Reports: each group link stays highlighted on its list page and on every report inside it.
+  const reportGroup = path.startsWith('/reports/') ? path.split('/')[2] ?? '' : ''
   const onFormerProviders = path === '/providers/former' || (path.startsWith('/providers/') && path.includes('from=former'))
   const onActiveProviders = !onFormerProviders && (path === '/providers' || (path.startsWith('/providers/') && path !== '/providers/new'))
   const onFormerResidents = path === '/residents/former' || (path.startsWith('/residents/') && path.includes('from=former'))
@@ -252,6 +256,21 @@ export function App() {
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 Former Providers
               </Link>
+              <div class="db-nav-group">
+                <IconReports />
+                Reports
+              </div>
+              {[
+                ['staff', 'Staff Reports'],
+                ['resident', 'Resident Reports'],
+                ['medication', 'Medication Reports'],
+                ['community', 'Community Reports'],
+              ].map(([slug, label]) => (
+                <Link key={slug} href={`/reports/${slug}`} class={`db-nav-sublink${reportGroup === slug ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  {label}
+                </Link>
+              ))}
               <a href="#">
                 <IconCensus />
                 Census &amp; occupancy
@@ -275,10 +294,6 @@ export function App() {
               <a href="#">
                 <IconSurvey />
                 Survey readiness
-              </a>
-              <a href="#">
-                <IconReports />
-                Reports
               </a>
             </div>
           )}
@@ -363,6 +378,9 @@ export function App() {
           <Route path="/mar" component={EmarMedPass} />
           <Route path="/care-staff" component={CareStaffShift} />
           <Route path="/care-staff/phone" component={CareStaffPhone} />
+          <Route path="/reports" component={ReportsHub} />
+          <Route path="/reports/:group" component={ReportGroupPage} />
+          <Route path="/reports/:group/:report" component={ReportPage} />
           <Route path="/providers" component={Providers} view="active" />
           <Route path="/providers/former" component={Providers} view="former" />
           <Route path="/providers/new" component={AddProvider} />

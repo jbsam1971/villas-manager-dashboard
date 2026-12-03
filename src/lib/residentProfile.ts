@@ -407,3 +407,42 @@ export async function fetchResidentProfile(residentTopId: string): Promise<Resid
     contacts: sortContactsAscending(rowsForResident(contactsData, resolvedId).map(parseContact)),
   }
 }
+
+/**
+ * Every resident's profile at once, keyed by the record's base entry id (the same id the resident lists use), for the
+ * resident reports. One read per form instead of one per resident; people with nothing recorded are simply absent.
+ */
+export async function fetchAllResidentProfiles(): Promise<Map<string, ResidentProfile>> {
+  const read = (formId: string, fields: string[]) => fetchAllAsResponse<ProfileRow>(PROFILE_FORM_QUERY, { formId, unitId: DEMO_UNIT_ID, fields })
+  const [info, admissions, diagnoses, allergies, providers, vitals, contacts] = await Promise.all([
+    read(CLIENT_INFO_FORM_ID, CLIENT_INFO_FIELD_IDS),
+    read(ADMISSIONS_FORM_ID, ADMISSIONS_FIELD_IDS),
+    read(DIAGNOSES_FORM_ID, DIAGNOSES_FIELD_IDS),
+    read(ALLERGIES_FORM_ID, ALLERGIES_FIELD_IDS),
+    read(PROVIDERS_FORM_ID, PROVIDERS_FIELD_IDS),
+    read(VITAL_SIGNS_FORM_ID, VITAL_SIGNS_FIELD_IDS),
+    read(PRI_CONTACTS_FORM_ID, PRI_CONTACTS_FIELD_IDS),
+  ])
+  const out = new Map<string, ResidentProfile>()
+  const of = (row: ProfileRow): ResidentProfile => {
+    const id = row.formEntry.record.baseEntry.topId
+    let p = out.get(id)
+    if (!p) {
+      p = { demographics: null, admissions: [], diagnoses: [], allergies: [], providers: [], vitalSigns: [], contacts: [] }
+      out.set(id, p)
+    }
+    return p
+  }
+  for (const r of info.formEntries.rows) of(r).demographics ??= parseDemographics(r)
+  for (const r of admissions.formEntries.rows) of(r).admissions.push(parseAdmission(r))
+  for (const r of diagnoses.formEntries.rows) of(r).diagnoses.push(parseDiagnosis(r))
+  for (const r of allergies.formEntries.rows) of(r).allergies.push(parseAllergy(r))
+  for (const r of providers.formEntries.rows) of(r).providers.push(parseProvider(r))
+  for (const r of vitals.formEntries.rows) of(r).vitalSigns.push(parseVitalSigns(r))
+  for (const r of contacts.formEntries.rows) of(r).contacts.push(parseContact(r))
+  for (const p of out.values()) {
+    p.vitalSigns = sortVitalSignsDescending(p.vitalSigns)
+    p.contacts = sortContactsAscending(p.contacts)
+  }
+  return out
+}

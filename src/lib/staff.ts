@@ -625,27 +625,8 @@ export async function fetchEmployeeDetail(recordId: string): Promise<EmployeeDet
           fetchRows(CERTIFICATIONS_FORM, CERT_FIELDS),
           fetchSetupRows(SETUP_CERTS_FORM, SETUP_CERT_FIELDS),
         ])
-        const held = mine(certRows, recordId).map((r): Credential => {
-          const type = text(r.data, 'Certification or Training Type', 'Type')
-          const other = text(r.data, 'Specify Other')
-          const named = text(r.data, 'Certification/License/Permit', 'Certification')
-          const expires = parseDate(text(r.data, 'Date Expires'))
-          const { status, daysLeft } = credentialStatus(expires)
-          return {
-            name: named ?? (type === 'Other' ? other : type) ?? 'Unnamed credential',
-            type,
-            issued: parseDate(text(r.data, 'Date Issued')),
-            expires,
-            verified: text(r.data, 'Certification verified'),
-            status,
-            daysLeft,
-          }
-        })
-        const required = setupRows
-          .filter((r) => (text(r.data, 'Position') ?? '').toLowerCase() === (employee.position ?? '').toLowerCase())
-          .flatMap((r) => splitList(text(r.data, 'Select Certifications Necessary for this Position', 'Select Necessary Certifications')))
-        const heldKeys = new Set(held.flatMap((c) => [c.type, c.name]).filter((x): x is string => !!x).map((x) => x.toLowerCase()))
-        const missing = [...new Set(required)].filter((req) => !heldKeys.has(req.toLowerCase())).map((name): MissingCredential => ({ name }))
+        const held = mine(certRows, recordId).map(credentialFromRow)
+        const missing = missingCredentials(held, setupRows, employee.position).map((name): MissingCredential => ({ name }))
         return { held: byDateDesc(held, (c) => c.expires), missing }
       }),
       section(async () =>
@@ -837,6 +818,49 @@ export async function fetchEmployeeDetail(recordId: string): Promise<EmployeeDet
 }
 
 /** Worst credential state for a list view chip. Needs the per-employee credential read, so the list loads it lazily. */
+/** One certification row as a credential (its name, dates and how close it is to expiring). */
+function credentialFromRow(r: Row): Credential {
+  const type = text(r.data, 'Certification or Training Type', 'Type')
+  const other = text(r.data, 'Specify Other')
+  const named = text(r.data, 'Certification/License/Permit', 'Certification')
+  const expires = parseDate(text(r.data, 'Date Expires'))
+  const { status, daysLeft } = credentialStatus(expires)
+  return {
+    name: named ?? (type === 'Other' ? other : type) ?? 'Unnamed credential',
+    type,
+    issued: parseDate(text(r.data, 'Date Issued')),
+    expires,
+    verified: text(r.data, 'Certification verified'),
+    status,
+    daysLeft,
+  }
+}
+
+/** The certifications the position needs (Setup: Certifications) that the person holds no credential for. */
+function missingCredentials(held: Credential[], setupRows: Row[], position: string | null): string[] {
+  const required = setupRows
+    .filter((r) => (text(r.data, 'Position') ?? '').toLowerCase() === (position ?? '').toLowerCase())
+    .flatMap((r) => splitList(text(r.data, 'Select Certifications Necessary for this Position', 'Select Necessary Certifications')))
+  const heldKeys = new Set(held.flatMap((c) => [c.type, c.name]).filter((x): x is string => !!x).map((x) => x.toLowerCase()))
+  return [...new Set(required)].filter((req) => !heldKeys.has(req.toLowerCase()))
+}
+
+export interface StaffCredentials {
+  employee: Employee
+  held: Credential[]
+  /** Certifications the position requires that have no credential on file. */
+  missing: string[]
+}
+
+/** Every staff member's credentials and missing required certifications (for the Staff Certification Report). */
+export async function fetchStaffCredentials(): Promise<StaffCredentials[]> {
+  const [employees, certRows, setupRows] = await Promise.all([fetchEmployees(), fetchRows(CERTIFICATIONS_FORM, CERT_FIELDS), fetchSetupRows(SETUP_CERTS_FORM, SETUP_CERT_FIELDS).catch(() => [] as Row[])])
+  return employees.map((employee) => {
+    const held = mine(certRows, employee.recordId).map(credentialFromRow)
+    return { employee, held: byDateDesc(held, (c) => c.expires), missing: missingCredentials(held, setupRows, employee.position) }
+  })
+}
+
 export async function fetchCredentialSummary(): Promise<Map<string, { worst: CredentialStatus; label: string }>> {
   const rows = await fetchRows(CERTIFICATIONS_FORM, CERT_FIELDS)
   const rank: CredentialStatus[] = ['expired', 'expiring_7', 'expiring_30', 'expiring_60', 'current']
