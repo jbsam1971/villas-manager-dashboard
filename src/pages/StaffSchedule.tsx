@@ -162,6 +162,12 @@ export function StaffSchedule() {
   }, [ghostLabel])
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const [lastMove, setLastMove] = useState<{ original: Shift; originalName: string | null; currentName: string | null; savedVersion: number } | null>(null)
+  useEffect(() => {
+    if (!pendingMove) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setPendingMove(null)
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pendingMove])
   // Timecards and punches: days that have passed show what was really worked, not what was scheduled. Optional: if they
   // cannot be read the page falls back to the schedule alone.
   const [tk, setTk] = useState<TimekeepingData | null>(null)
@@ -513,15 +519,14 @@ export function StaffSchedule() {
           </span>
         )}
       </div>
-      {notice && <p class="staff-attn staff-attn-info">{notice}</p>}
-      {problem && <p class="staff-error">{problem}</p>}
       {draggedShift && (
         <p class={`staff-attn sch-dragbar ${hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers.length > 0 ? 'staff-attn-high' : hoverPlan.warnings.length > 0 ? 'staff-attn-warn' : 'staff-attn-info') : 'staff-attn-info'}`} role="status">
           {hoverPlan && !hoverPlan.noop ? (hoverPlan.blockers[0] ?? (hoverPlan.warnings.length > 0 ? `Allowed, but you will be asked to confirm: ${hoverPlan.warnings[0]}` : `Drop to ${hoverPlan.kind === 'release' ? 'release it to open' : hoverPlan.kind === 'assign_open' ? 'assign it' : 'move it'} here.`)) : 'Drag the shift onto another day or another person.'}
         </p>
       )}
       {pendingMove && (
-        <section class="staff-attn staff-attn-warn sch-moveconfirm" role="alertdialog" aria-label="Confirm shift move">
+        <div class="sch-modal" role="presentation">
+        <section class="sch-modal-card sch-moveconfirm" role="alertdialog" aria-modal="true" aria-label="Confirm shift move">
           <b>Move this shift?</b>
           <span>{pendingMove.plan.summary}</span>
           <ul>
@@ -539,13 +544,31 @@ export function StaffSchedule() {
             </button>
           </span>
         </section>
+        </div>
       )}
-      {lastMove && !busy && (
-        <p class="staff-note sch-undo">
-          <button type="button" class="staff-button" onClick={() => void doUndo()}>
-            Undo that move
-          </button>
-        </p>
+      {(notice || problem || (lastMove && !busy)) && (
+        <div class="sch-toast" role="status" aria-live="polite">
+          {problem && <p class="staff-error">{problem}</p>}
+          {notice && <p class="staff-attn staff-attn-info">{notice}</p>}
+          <span class="sch-actions">
+            {lastMove && !busy && (
+              <button type="button" class="staff-button staff-button-primary" onClick={() => void doUndo()}>
+                Undo that move
+              </button>
+            )}
+            <button
+              type="button"
+              class="staff-button"
+              onClick={() => {
+                setNotice(null)
+                setProblem(null)
+                setLastMove(null)
+              }}
+            >
+              Dismiss
+            </button>
+          </span>
+        </div>
       )}
 
       <div class="sch-cards">
