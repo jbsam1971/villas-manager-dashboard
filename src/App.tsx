@@ -11,6 +11,7 @@ import { CareStaffPhone } from './pages/CareStaffPhone.tsx'
 import { MedicationDashboard } from './pages/MedicationDashboard.tsx'
 import { EmarMedPass } from './pages/EmarMedPass.tsx'
 import { Employees } from './pages/Employees.tsx'
+import { AddStaff } from './pages/AddStaff.tsx'
 import { EmployeeRecord } from './pages/EmployeeRecord.tsx'
 import { TimeClockPhone } from './pages/TimeClockPhone.tsx'
 import { StaffSchedule } from './pages/StaffSchedule.tsx'
@@ -123,6 +124,8 @@ export function App() {
   // Everything else in the manager sidebar family is the Executive Dashboard
   // (Today, Residents, Occupancy, Rent Roll all live under this one nav group).
   const isExecutiveRoute = !isFullBleedRoute && !isMedicationsRoute
+  // Active Staff covers the list and each person's record; Discharged Staff is its own list.
+  const onActiveStaff = path === '/staff' || (path.startsWith('/staff/') && path !== '/staff/discharged' && path !== '/staff/new')
 
   return (
     <div id="app-shell" class={isFullBleedRoute ? 'app-shell-full' : undefined}>
@@ -161,6 +164,34 @@ export function App() {
                 <IconToday />
                 Today
               </Link>
+              <div class="db-nav-group">
+                <IconStaffing />
+                HR &amp; Staffing
+              </div>
+              <Link href="/staff" class={`db-nav-sublink${onActiveStaff ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Active Staff
+              </Link>
+              <Link href="/staff/new" class={`db-nav-sublink${path === '/staff/new' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Add New Staff
+              </Link>
+              <Link href="/staff/discharged" class={`db-nav-sublink${path === '/staff/discharged' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Discharged Staff
+              </Link>
+              <Link href="/schedule" class={`db-nav-sublink${path === '/schedule' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Staff schedule
+              </Link>
+              <Link href="/timecards" class={`db-nav-sublink${path === '/timecards' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Timecards
+              </Link>
+              <Link href="/payroll" class={`db-nav-sublink${path === '/payroll' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Payroll
+              </Link>
               <a href="#">
                 <IconCensus />
                 Census &amp; occupancy
@@ -176,22 +207,6 @@ export function App() {
               <Link href="/mar" class="db-nav-sublink">
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 MAR
-              </Link>
-              <Link activeClassName="active" href="/staff">
-                <IconStaffing />
-                Staffing &amp; HR
-              </Link>
-              <Link href="/schedule" class="db-nav-sublink">
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Staff schedule
-              </Link>
-              <Link href="/timecards" class="db-nav-sublink">
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Timecards
-              </Link>
-              <Link href="/payroll" class="db-nav-sublink">
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Payroll
               </Link>
               <a href="#">
                 <IconIncidents />
@@ -240,7 +255,10 @@ export function App() {
               Care staff phone view (preview)
             </Link>
             <Link activeClassName="active" href="/staff">
-              Employees
+              Active Staff
+            </Link>
+            <Link activeClassName="active" href="/staff/discharged">
+              Discharged Staff
             </Link>
             <Link activeClassName="active" href="/schedule">
               Staff schedule
@@ -279,7 +297,9 @@ export function App() {
           <Route path="/mar" component={EmarMedPass} />
           <Route path="/care-staff" component={CareStaffShift} />
           <Route path="/care-staff/phone" component={CareStaffPhone} />
-          <Route path="/staff" component={Employees} />
+          <Route path="/staff" component={Employees} view="active" />
+          <Route path="/staff/discharged" component={Employees} view="discharged" />
+          <Route path="/staff/new" component={AddStaff} />
           <Route path="/staff/:id" component={EmployeeRecord} />
           <Route path="/schedule" component={StaffSchedule} />
           <Route path="/staff-phone" component={StaffShiftPhone} />

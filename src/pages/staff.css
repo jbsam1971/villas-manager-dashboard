@@ -580,3 +580,74 @@ a.staff-row:hover {
   font: inherit;
   width: 170px;
 }
+
+/* Discharged staff list */
+.staff-cols-gone {
+  grid-template-columns: minmax(180px, 1.6fr) 1fr 0.8fr 0.9fr 0.9fr 1.4fr;
+}
+
+/* Add New Staff */
+.add-staff {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.add-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px 18px;
+}
+
+.add-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.add-field input,
+.add-field select {
+  min-height: 40px;
+  padding: 4px 10px;
+  font: inherit;
+  border: 1px solid var(--ink-200, #cfd6de);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.add-error {
+  font-size: 13px;
+  color: var(--db-status-error-ink);
+}
+
+.add-dup,
+.add-check {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.add-dup {
+  color: var(--db-status-error-ink);
+}
+
+.add-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.add-discharge {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 260px;
+  max-width: 340px;
+  padding: 12px;
+  border: 1px solid var(--ink-200, #cfd6de);
+  border-radius: 6px;
+  background: #fff;
+}

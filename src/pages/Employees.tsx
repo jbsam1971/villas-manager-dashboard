@@ -27,11 +27,13 @@ function credChip(status: CredentialStatus): string {
   return 'staff-chip-ok'
 }
 
-export function Employees() {
+export function Employees({ view = 'active' }: { view?: 'active' | 'discharged' }) {
+  const discharged = view === 'discharged'
+  const title = discharged ? 'Discharged Staff' : 'Active Staff'
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [creds, setCreds] = useState<CredSummary | null>(null)
   const [query, setQuery] = useState('')
-  const [statusFilter, setStatusFilter] = useState('Active')
+  const [statusFilter, setStatusFilter] = useState('')
   const [positionFilter, setPositionFilter] = useState('')
 
   useEffect(() => {
@@ -49,7 +51,7 @@ export function Employees() {
         })
       })
     // The credential chip is a nice-to-have: a failed read just leaves the column blank.
-    fetchCredentialSummary()
+    if (!discharged) fetchCredentialSummary()
       .then((c) => {
         if (!cancelled) setCreds(c)
       })
@@ -59,7 +61,9 @@ export function Employees() {
     }
   }, [])
 
-  const employees = state.status === 'ready' ? state.employees : []
+  // Discharged = Staff Status Terminated (or the last day of employment has passed). Everyone else, including people on leave, suspended or with an incomplete record, is on the Active Staff list.
+  const everyone = state.status === 'ready' ? state.employees : []
+  const employees = everyone.filter((e) => (e.status === 'Terminated') === discharged)
   const positions = useMemo(() => [...new Set(employees.map((e) => e.position).filter((p): p is string => !!p))].sort(), [employees])
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -69,13 +73,13 @@ export function Employees() {
       if (q && !`${e.fullName} ${e.position ?? ''} ${e.department ?? ''} ${e.payrollId ?? ''}`.toLowerCase().includes(q)) return false
       return true
     })
-  }, [employees, query, statusFilter, positionFilter])
+  }, [employees, query, statusFilter, positionFilter, discharged])
 
   if (state.status === 'loading') {
     return (
       <div class="staff-page">
-        <h1>Employees</h1>
-        <p class="staff-muted">Loading employees…</p>
+        <h1>{title}</h1>
+        <p class="staff-muted">Loading staff…</p>
       </div>
     )
   }
@@ -83,7 +87,7 @@ export function Employees() {
   if (state.status === 'error') {
     return (
       <div class="staff-page">
-        <h1>Employees</h1>
+        <h1>{title}</h1>
         {state.code === 'UNAUTHENTICATED' ? (
           <SignInPrompt />
         ) : (
@@ -98,7 +102,7 @@ export function Employees() {
   return (
     <div class="staff-page">
       <div class="staff-panel-head">
-        <h1>Employees</h1>
+        <h1>{title}</h1>
         <span class="staff-count">
           {visible.length} of {employees.length} shown
         </span>
@@ -106,14 +110,15 @@ export function Employees() {
 
       <div class="staff-toolbar">
         <input type="search" placeholder="Search name, position, department or payroll ID" aria-label="Search employees" value={query} onInput={(e) => setQuery((e.target as HTMLInputElement).value)} />
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
-          <option value="">All statuses</option>
-          <option value="Active">Active</option>
-          <option value="On leave">On leave</option>
-          <option value="Suspended">Suspended</option>
-          <option value="Terminated">Terminated</option>
-          <option value="Unknown">Incomplete record</option>
-        </select>
+        {!discharged && (
+          <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter((e.target as HTMLSelectElement).value)}>
+            <option value="">All active staff</option>
+            <option value="Active">Active</option>
+            <option value="On leave">On leave</option>
+            <option value="Suspended">Suspended</option>
+            <option value="Unknown">Incomplete record</option>
+          </select>
+        )}
         <select aria-label="Filter by position" value={positionFilter} onChange={(e) => setPositionFilter((e.target as HTMLSelectElement).value)}>
           <option value="">All positions</option>
           {positions.map((p) => (
@@ -127,19 +132,19 @@ export function Employees() {
       <section class="staff-panel" aria-label="Employee list">
         <div class="staff-rows-wrap">
           <div class="staff-table">
-            <div class="staff-row staff-row-head staff-cols-list">
+            <div class={`staff-row staff-row-head ${discharged ? 'staff-cols-gone' : 'staff-cols-list'}`}>
               <span>Employee</span>
               <span>Position</span>
               <span>Type</span>
-              <span>Status</span>
-              <span>Hired</span>
-              <span>Credentials</span>
+              {discharged ? <span>Hired</span> : <span>Status</span>}
+              {discharged ? <span>Last day</span> : <span>Hired</span>}
+              {discharged ? <span>Reason</span> : <span>Credentials</span>}
             </div>
-            {visible.length === 0 && <p class="staff-muted">No employees match.</p>}
+            {visible.length === 0 && <p class="staff-muted">{discharged && employees.length === 0 ? "Nobody has been discharged yet. When a person's Staff Status is set to Terminated, or their last day of employment passes, their record moves here." : 'No staff match.'}</p>}
             {visible.map((e) => {
               const c = creds?.get(e.recordId)
               return (
-                <Link key={e.recordId} class="staff-row staff-cols-list" href={`/staff/${encodeURIComponent(e.recordId)}`}>
+                <Link key={e.recordId} class={`staff-row ${discharged ? 'staff-cols-gone' : 'staff-cols-list'}`} href={`/staff/${encodeURIComponent(e.recordId)}`}>
                   <span class="staff-person">
                     <span class="staff-avatar" aria-hidden="true">
                       {e.initials}
@@ -152,21 +157,31 @@ export function Employees() {
                   </span>
                   <span>{e.position ?? '—'}</span>
                   <span>{e.employmentType ?? '—'}</span>
-                  <span>
-                    <span class={`staff-chip ${STATUS_CHIP[e.status]}`}>{e.status === 'Unknown' ? 'Incomplete' : e.status}</span>
-                  </span>
-                  <span>
-                    {formatDate(e.hireDate)}
-                    <br />
-                    <span class="staff-sub">{tenure(e.hireDate) ?? ''}</span>
-                  </span>
-                  <span>{c ? <span class={`staff-chip ${credChip(c.worst)}`}>{c.label}</span> : <span class="staff-sub">—</span>}</span>
+                  {discharged ? (
+                    <>
+                      <span>{formatDate(e.hireDate)}</span>
+                      <span>{formatDate(e.lastDay)}</span>
+                      <span>{e.terminationReason ?? '—'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>
+                        <span class={`staff-chip ${STATUS_CHIP[e.status]}`}>{e.status === 'Unknown' ? 'Incomplete' : e.status}</span>
+                      </span>
+                      <span>
+                        {formatDate(e.hireDate)}
+                        <br />
+                        <span class="staff-sub">{tenure(e.hireDate) ?? ''}</span>
+                      </span>
+                      <span>{c ? <span class={`staff-chip ${credChip(c.worst)}`}>{c.label}</span> : <span class="staff-sub">—</span>}</span>
+                    </>
+                  )}
                 </Link>
               )
             })}
           </div>
         </div>
-        <p class="staff-note">One record per employee. The staff schedule, time clock and eMAR all read from this list.</p>
+        <p class="staff-note">{discharged ? "Discharged staff keep their full record (pay history, credentials, timecards, documents). They no longer appear on the schedule, the time clock or eMAR." : 'One record per employee. The staff schedule, time clock and eMAR all read from this list.'}</p>
       </section>
     </div>
   )

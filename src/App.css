@@ -154,3 +154,19 @@
 .page.page-full {
   padding: 0;
 }
+
+/* A group heading in the left navigation (not a link): the links under it are indented. */
+.db-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 14px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.db-nav-group svg {
+  flex: none;
+}

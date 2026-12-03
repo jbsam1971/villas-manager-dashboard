@@ -8,6 +8,7 @@ import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { TimecardGrid } from '../components/TimecardGrid.tsx'
 import { DocumentsTab, OnboardingTab, PhoneEditor } from '../components/StaffOnboarding.tsx'
+import { StaffDischarge } from '../components/StaffDischarge.tsx'
 import { onboardingAttention, summarizeOnboarding } from '../lib/onboarding.ts'
 import type { EmployeeDocument, OnboardingTask } from '../lib/onboarding.ts'
 import { fetchDocuments, fetchOnboarding } from '../lib/staffOnboardingData.ts'
@@ -591,7 +592,7 @@ export function EmployeeRecord({ id }: { id?: string }) {
       <div class="staff-page">
         <h1>Employee</h1>
         <p class="staff-muted">
-          That employee wasn't found. <Link href="/staff">Back to Employees</Link>
+          That employee wasn't found. <Link href="/staff">Back to Active Staff</Link>
         </p>
       </div>
     )
@@ -604,7 +605,7 @@ export function EmployeeRecord({ id }: { id?: string }) {
   return (
     <div class="staff-page">
       <div class="staff-crumbs">
-        <Link href="/staff">Employees</Link>
+        <Link href={e.status === 'Terminated' ? '/staff/discharged' : '/staff'}>{e.status === 'Terminated' ? 'Discharged Staff' : 'Active Staff'}</Link>
         <span aria-hidden="true">/</span>
         <span>{e.fullName}</span>
       </div>
@@ -622,7 +623,7 @@ export function EmployeeRecord({ id }: { id?: string }) {
                 .join(' · ')}
             </span>
             <div class="staff-chips">
-              <span class={`staff-chip ${STATUS_CHIP[e.status]}`}>{e.status === 'Unknown' ? 'Incomplete record' : e.status}</span>
+              <span class={`staff-chip ${STATUS_CHIP[e.status]}`}>{e.status === 'Unknown' ? 'Incomplete record' : e.status === 'Terminated' ? 'Discharged' : e.status}</span>
               {flagCount > 0 && (
                 <span class="staff-chip staff-chip-high">
                   {flagCount} item{flagCount === 1 ? '' : 's'} need attention
@@ -631,10 +632,11 @@ export function EmployeeRecord({ id }: { id?: string }) {
               {d.shiftsToday.ok && d.shiftsToday.data.length > 0 && <span class="staff-chip staff-chip-info">Today: {d.shiftsToday.data[0].shift ?? 'Scheduled'}</span>}
             </div>
           </div>
-          <div class="staff-chips" style="align-content: flex-start">
+          <div class="staff-chips" style="align-content: flex-start; align-items: flex-start">
             <Link class="staff-button staff-button-primary" href="/time-clock">
               Staff phone view
             </Link>
+            <StaffDischarge key={e.status} employee={e} />
           </div>
         </div>
       </section>
