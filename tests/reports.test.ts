@@ -448,7 +448,7 @@ test('census: beds in use, open beds, physical occupancy, filters and the in-a-r
   assert.equal(occupiedBeds(rooms[3]), 1, 'with no open-bed count, the people listed are used')
   const r = buildCensusReport(rooms, { show: 'all' }, [{ name: 'Mary Sample', room: '103' }])
   assert.deepEqual(r.summaries!.map((s) => s.value), ['60%', '2', '3', '4'])
-  assert.deepEqual(r.rows.map((x) => x.cells[5]), ['Full', 'Open bed', 'Open bed', 'Not available'])
+  assert.deepEqual(r.rows.map((x) => x.cells[5]), ['Full', 'Open bed', 'Open bed', 'Full'], 'a room with no free bed is Full, not "Not available"')
   assert.equal(buildCensusReport(rooms, { show: 'open' }, []).rows.length, 2)
   assert.equal(buildCensusReport(rooms, { show: 'occupied' }, []).rows.length, 3)
   assert.match(r.notes!.join(' '), /Mary Sample \(room 103\)/)

@@ -38,8 +38,9 @@ export function buildCensusReport(rooms: Room[], f: { show: string }, notInRooms
     if (f.show === 'open' && open === 0) continue
     if (f.show === 'occupied' && occ === 0) continue
     rows.push({
-      cells: [r.roomName, r.numberOfBeds, occ, open, r.residentNames.length ? r.residentNames.join(', ') : 'Vacant', r.roomAvailable === false ? 'Not available' : open > 0 ? 'Open bed' : 'Full'],
-      tone: r.roomAvailable === false ? 'warn' : open > 0 ? 'info' : undefined,
+      cells: [r.roomName, r.numberOfBeds, occ, open, r.residentNames.length ? r.residentNames.join(', ') : 'Vacant', open > 0 ? 'Open bed' : occ > 0 ? 'Full' : 'Vacant'],
+      // The platform's "room available" flag is simply "has a free bed", so it adds nothing beyond the open-bed count.
+      tone: open > 0 ? 'info' : undefined,
     })
   }
   const pct = beds > 0 ? (occupied / beds) * 100 : null
