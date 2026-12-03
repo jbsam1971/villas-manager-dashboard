@@ -502,6 +502,8 @@ button.sch-dayitem {
 .sch-chip-drag {
   cursor: grab;
   user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
 .sch-chip-drag:active {
@@ -530,10 +532,17 @@ button.sch-dayitem {
   outline-offset: -2px;
 }
 
+/* Floats over the page so it never pushes the grid down while a shift is being dragged. */
 .sch-dragbar {
-  position: sticky;
-  top: 0;
-  z-index: 5;
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 999;
+  max-width: min(720px, calc(100vw - 32px));
+  margin: 0;
+  pointer-events: none;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
 }
 
 .sch-moveconfirm {
@@ -553,4 +562,30 @@ button.sch-dayitem {
 
 .sch-undo {
   margin: 0;
+}
+
+.sch-ghost {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--ink-900, #1b2733);
+  color: #fff;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+
+body.sch-dragging-body {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+
+body.sch-dragging-body .sch-chip-drag {
+  cursor: grabbing;
 }

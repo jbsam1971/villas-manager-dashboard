@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { fetchScheduleData, ROLE_ORDER, roleGroup } from '../lib/scheduleData.ts'
 import type { ScheduleData, SchedEmployee } from '../lib/scheduleData.ts'
@@ -62,9 +62,15 @@ function rangeLabel(weekStart: string): string {
 }
 
 interface DragProps {
-  onDragStart: (e: DragEvent) => void
-  onDragEnd: () => void
+  /** Starts tracking the mouse or finger from this chip; the move only begins once the pointer has travelled a few pixels. */
+  onPointerDown: (e: PointerEvent) => void
   dragging: boolean
+}
+
+/** The schedule cell under a screen point, or null (cells carry data-drop-emp and data-drop-date; the Open shifts row has an empty emp). */
+function dropTargetAt(x: number, y: number): { empId: string; date: string } | null {
+  const el = document.elementFromPoint(x, y)?.closest('[data-drop-date]') as HTMLElement | null
+  return el ? { empId: el.dataset.dropEmp ?? '', date: el.dataset.dropDate ?? '' } : null
 }
 
 function Chip({ shift, name, ot, cost, selected, onSelect, drag }: { shift: Shift; name: string; ot: boolean; cost: number | null; selected?: boolean; onSelect?: () => void; drag?: DragProps }) {
@@ -79,7 +85,7 @@ function Chip({ shift, name, ot, cost, selected, onSelect, drag }: { shift: Shif
       {ot && <span class="sch-ot">OT</span>}
     </>
   )
-  // A draggable chip is a div with button behaviour: Firefox does not start a drag from inside a real <button>.
+  // A draggable chip is a div with button behaviour (a real <button> does not start a drag in every browser).
   if (drag && onSelect) {
     return (
       <div
@@ -87,9 +93,8 @@ function Chip({ shift, name, ot, cost, selected, onSelect, drag }: { shift: Shif
         tabIndex={0}
         class={klass}
         title={title}
-        draggable
-        onDragStart={drag.onDragStart}
-        onDragEnd={drag.onDragEnd}
+        onPointerDown={drag.onPointerDown}
+        onDragStart={(e) => e.preventDefault()}
         onClick={onSelect}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') {
@@ -142,6 +147,19 @@ export function StaffSchedule() {
   // Drag and drop: which shift is being dragged, which cell it is over, a move waiting for the scheduler's OK, and the last move (for Undo).
   const [dragId, setDragId] = useState<string | null>(null)
   const [hover, setHover] = useState<{ empId: string; date: string } | null>(null)
+  const [ghostLabel, setGhostLabel] = useState<string | null>(null)
+  const ghostRef = useRef<HTMLDivElement>(null)
+  const dragRef = useRef<{ id: string; sx: number; sy: number; started: boolean; label: string } | null>(null)
+  const hoverRef = useRef<{ empId: string; date: string } | null>(null)
+  const stopDragRef = useRef<(() => void) | null>(null)
+  const suppressClick = useRef(false)
+  const dataRef = useRef<ScheduleData | null>(null)
+  const requestMoveRef = useRef<(shift: Shift, toEmployeeId: string | null, toDate: string) => void>(() => {})
+  useEffect(() => () => stopDragRef.current?.(), [])
+  const lastPos = useRef({ x: 0, y: 0 })
+  useEffect(() => {
+    if (ghostLabel && ghostRef.current) ghostRef.current.style.transform = `translate(${lastPos.current.x + 14}px, ${lastPos.current.y + 14}px)`
+  }, [ghostLabel])
   const [pendingMove, setPendingMove] = useState<PendingMove | null>(null)
   const [lastMove, setLastMove] = useState<{ original: Shift; originalName: string | null; currentName: string | null; savedVersion: number } | null>(null)
   // Timecards and punches: days that have passed show what was really worked, not what was scheduled. Optional: if they
@@ -316,19 +334,7 @@ export function StaffSchedule() {
     canDrag(s)
       ? {
           dragging: dragId === s.id,
-          onDragStart: (e) => {
-            if (e.dataTransfer) {
-              e.dataTransfer.effectAllowed = 'move'
-              e.dataTransfer.setData('text/plain', s.id)
-            }
-            setDragId(s.id)
-            setNotice(null)
-            setProblem(null)
-          },
-          onDragEnd: () => {
-            setDragId(null)
-            setHover(null)
-          },
+          onPointerDown: (e) => beginDrag(e, s),
         }
       : undefined
   const performMove = (req: PendingMove) => {
@@ -379,28 +385,84 @@ export function StaffSchedule() {
     if (!hover || hover.empId !== empId || hover.date !== date || !hoverPlan || hoverPlan.noop) return ''
     return hoverPlan.blockers.length > 0 ? ' sch-drop-bad' : hoverPlan.warnings.length > 0 ? ' sch-drop-warn' : ' sch-drop-ok'
   }
-  const dropHandlers = (empId: string, date: string) => ({
-    onDragOver: (e: DragEvent) => {
-      if (!draggedShift) return
-      e.preventDefault()
-      if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
-      if (!hover || hover.empId !== empId || hover.date !== date) setHover({ empId, date })
-    },
-    onDragLeave: (e: DragEvent) => {
-      if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setHover((h) => (h && h.empId === empId && h.date === date ? null : h))
-    },
-    onDrop: (e: DragEvent) => {
-      e.preventDefault()
-      const shift = draggedShift
+  dataRef.current = data
+  requestMoveRef.current = requestMove
+  /**
+   * Drag by tracking the pointer (mouse, pen or finger) ourselves instead of the browser's built-in drag and drop, which
+   * cancels itself when the page re-renders as the drag starts. Press on a shift, move a few pixels, release over a cell.
+   * Escape cancels. A press that never moves is an ordinary click.
+   */
+  const beginDrag = (e: PointerEvent, s: Shift) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    stopDragRef.current?.()
+    const name = shiftNames[s.id] ?? ''
+    const state = { id: s.id, sx: e.clientX, sy: e.clientY, started: false, label: `${clock(s.startMin)}–${clock(s.endMin)} ${s.positionId}${name ? ` · ${name}` : ''}` }
+    dragRef.current = state
+    const place = (x: number, y: number) => {
+      lastPos.current = { x, y }
+      if (ghostRef.current) ghostRef.current.style.transform = `translate(${x + 14}px, ${y + 14}px)`
+    }
+    const stop = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey)
+      document.body.classList.remove('sch-dragging-body')
+      dragRef.current = null
+      hoverRef.current = null
+      stopDragRef.current = null
       setDragId(null)
       setHover(null)
-      if (shift) requestMove(shift, empId || null, date)
-    },
-  })
+      setGhostLabel(null)
+    }
+    const onMove = (ev: PointerEvent) => {
+      if (!state.started) {
+        if (Math.hypot(ev.clientX - state.sx, ev.clientY - state.sy) < 6) return
+        state.started = true
+        document.body.classList.add('sch-dragging-body')
+        setDragId(state.id)
+        setGhostLabel(state.label)
+        setNotice(null)
+        setProblem(null)
+      }
+      place(ev.clientX, ev.clientY)
+      const t = dropTargetAt(ev.clientX, ev.clientY)
+      const cur = hoverRef.current
+      if ((t?.empId ?? null) !== (cur?.empId ?? null) || (t?.date ?? null) !== (cur?.date ?? null)) {
+        hoverRef.current = t
+        setHover(t)
+      }
+    }
+    const onUp = (ev: PointerEvent) => {
+      const wasDragging = state.started
+      const target = wasDragging ? dropTargetAt(ev.clientX, ev.clientY) : null
+      const shift = dataRef.current?.shifts.find((x) => x.id === state.id) ?? null
+      stop()
+      if (!wasDragging) return
+      // The click that follows a drag must not also open the shift.
+      suppressClick.current = true
+      setTimeout(() => (suppressClick.current = false), 60)
+      if (shift && target) requestMoveRef.current(shift, target.empId || null, target.date)
+    }
+    const onCancel = () => stop()
+    const onKey = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') stop()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey)
+    stopDragRef.current = stop
+  }
   const periodLabel = mode === 'month' ? new Date(`${activeMonth}T12:00:00`).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : mode === 'day' ? new Date(`${activeDay}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' }) : `week of ${rangeLabel(weekStart)}`
 
   return (
     <div class="staff-page sch-page">
+      {ghostLabel && (
+        <div class="sch-ghost" ref={ghostRef} aria-hidden="true">
+          {ghostLabel}
+        </div>
+      )}
       <div class="staff-panel-head">
         <div>
           <h1>Staff schedule</h1>
@@ -562,7 +624,7 @@ export function StaffSchedule() {
                         </span>
                       </div>
                       {days.map((d) => (
-                        <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass(e.id, d)}`} role="cell" {...dropHandlers(e.id, d)}>
+                        <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass(e.id, d)}`} role="cell" data-drop-emp={e.id} data-drop-date={d}>
                           {mine
                             .filter((s) => s.date === d)
                             .map((s) => (
@@ -573,7 +635,7 @@ export function StaffSchedule() {
                                 ot={(costs[s.id]?.overtimeHours ?? 0) > 0}
                                 cost={costs[s.id]?.total ?? null}
                                 selected={selectedId === s.id}
-                                onSelect={s.status === 'scheduled' || s.status === 'filled' ? () => pickChip(s.id) : undefined}
+                                onSelect={s.status === 'scheduled' || s.status === 'filled' ? () => (suppressClick.current ? undefined : pickChip(s.id)) : undefined}
                                 drag={dragProps(s)}
                               />
                             ))}
@@ -588,7 +650,7 @@ export function StaffSchedule() {
                     <span class="staff-sub">{open.length === 0 ? 'None' : `${open.length} to fill`}</span>
                   </div>
                   {days.map((d) => (
-                    <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass('', d)}`} role="cell" {...dropHandlers('', d)}>
+                    <div key={d} class={`sch-cell${d === today ? ' sch-today' : ''}${dropClass('', d)}`} role="cell" data-drop-emp="" data-drop-date={d}>
                       {open
                         .filter((s) => s.date === d)
                         .map((s) => (
@@ -598,10 +660,9 @@ export function StaffSchedule() {
                             key={s.id}
                             class={`sch-chip sch-chip-open sch-chip-button${selectedId === s.id ? ' sch-chip-selected' : ''}${dragProps(s) ? ' sch-chip-drag' : ''}${dragId === s.id ? ' sch-dragging' : ''}`}
                             title={`${shiftNames[s.id] ?? ''} · ${s.positionId}${s.unit ? ` · ${s.unit}` : ''} · click to fill${dragProps(s) ? ', or drag it onto a person to give it to them' : ''}`}
-                            draggable={Boolean(dragProps(s))}
-                            onDragStart={dragProps(s)?.onDragStart}
-                            onDragEnd={dragProps(s)?.onDragEnd}
-                            onClick={() => setSelectedId(s.id)}
+                            onPointerDown={dragProps(s)?.onPointerDown}
+                            onDragStart={(e) => e.preventDefault()}
+                            onClick={() => (suppressClick.current ? undefined : setSelectedId(s.id))}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter' || e.key === ' ') {
                                 e.preventDefault()
