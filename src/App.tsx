@@ -3,6 +3,8 @@ import { Router, Route, Link } from 'preact-router'
 import type { RouterOnChangeArgs } from 'preact-router'
 import { Dashboard } from './pages/Dashboard.tsx'
 import { Residents } from './pages/Residents.tsx'
+import { AddResident } from './pages/AddResident.tsx'
+import { ResidentProfile } from './pages/ResidentProfile.tsx'
 import { ResidentRecord } from './pages/ResidentRecord.tsx'
 import { Occupancy } from './pages/Occupancy.tsx'
 import { RentRoll } from './pages/RentRoll.tsx'
@@ -67,6 +69,14 @@ function IconStaffing() {
     </svg>
   )
 }
+function IconResidents() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20c.9-4 3.8-6 7-6s6.1 2 7 6" />
+    </svg>
+  )
+}
 function IconIncidents() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -125,6 +135,9 @@ export function App() {
   // (Today, Residents, Occupancy, Rent Roll all live under this one nav group).
   const isExecutiveRoute = !isFullBleedRoute && !isMedicationsRoute
   // Active Staff covers the list and each person's record; Discharged Staff is its own list.
+  // Active Residents covers the list and each person's record; Former Residents and Add New Resident are their own pages.
+  const onFormerResidents = path === '/residents/former' || path.includes('from=former')
+  const onActiveResidents = !onFormerResidents && (path === '/residents' || (path.startsWith('/residents/') && path !== '/residents/new'))
   const onActiveStaff = path === '/staff' || (path.startsWith('/staff/') && path !== '/staff/discharged' && path !== '/staff/new')
 
   return (
@@ -192,6 +205,22 @@ export function App() {
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 Payroll
               </Link>
+              <div class="db-nav-group">
+                <IconResidents />
+                Residents
+              </div>
+              <Link href="/residents" class={`db-nav-sublink${onActiveResidents ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Active Residents
+              </Link>
+              <Link href="/residents/new" class={`db-nav-sublink${path === '/residents/new' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Add New Resident
+              </Link>
+              <Link href="/residents/former" class={`db-nav-sublink${onFormerResidents ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Former Residents
+              </Link>
               <a href="#">
                 <IconCensus />
                 Census &amp; occupancy
@@ -240,7 +269,10 @@ export function App() {
           <div class="db-nav-links db-nav-links-existing">
             <span class="db-nav-section-label">Existing reports</span>
             <Link activeClassName="active" href="/residents">
-              Residents
+              Active Residents
+            </Link>
+            <Link activeClassName="active" href="/residents/former">
+              Former Residents
             </Link>
             <Link activeClassName="active" href="/occupancy">
               Occupancy
@@ -289,7 +321,10 @@ export function App() {
       <main class={isFullBleedRoute ? 'page page-full' : 'page'}>
         <Router onChange={(e: RouterOnChangeArgs) => setPath(e.url)}>
           <Route path="/" component={Dashboard} />
-          <Route path="/residents" component={Residents} />
+          <Route path="/residents" component={Residents} view="active" />
+          <Route path="/residents/former" component={Residents} view="former" />
+          <Route path="/residents/new" component={AddResident} />
+          <Route path="/residents/profile/:id" component={ResidentProfile} />
           <Route path="/residents/:id" component={ResidentRecord} />
           <Route path="/occupancy" component={Occupancy} />
           <Route path="/rent-roll" component={RentRoll} />

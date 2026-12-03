@@ -4,6 +4,36 @@
   gap: 16px;
 }
 
+.residents-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.residents-head h2 {
+  margin: 0;
+}
+
+.residents-count,
+.residents-note {
+  font-size: 0.85em;
+  color: var(--text-muted);
+}
+
+.residents-note {
+  margin: 0;
+}
+
+.residents-search {
+  min-height: 40px;
+  padding: 4px 12px;
+  font: inherit;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: #fff;
+}
+
 .residents-error {
   color: #c0392b;
 }

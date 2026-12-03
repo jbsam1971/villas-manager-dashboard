@@ -158,6 +158,95 @@ function VitalSignsSection({ vitalSigns }: { vitalSigns: VitalSignsEntry[] }) {
   )
 }
 
+/** The profile sections of a resident (demographics, admissions, diagnoses, allergies, vital signs, care team, contacts). */
+export function ResidentProfileCards({ profile }: { profile: ResidentProfile }) {
+  return (
+    <>
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Demographics</h3>
+        <FieldList
+          fields={[
+            { label: 'Gender', value: profile.demographics?.gender ?? null },
+            { label: 'Birth Date', value: profile.demographics?.birthDate ?? null },
+            { label: 'Religion', value: profile.demographics?.religion ?? null },
+            { label: 'Marital Status', value: profile.demographics?.maritalStatus ?? null },
+            { label: 'Hospital', value: profile.demographics?.hospital ?? null },
+          ]}
+          emptyText="No demographic information recorded."
+        />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Admission</h3>
+        <EntryList
+          items={profile.admissions.map((a: AdmissionEntry, i) => ({
+            key: i,
+            primary: a.dateTime || null,
+            details: [{ label: 'Admission Type', value: a.admissionType }],
+          }))}
+          emptyText="No admission records."
+        />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Diagnoses</h3>
+        <EntryList
+          items={profile.diagnoses.map((d, i) => ({
+            key: i,
+            primary: d.diagnosis ? (d.isPrimary ? `${d.diagnosis} (Primary)` : d.diagnosis) : null,
+            details: [
+              { label: 'Start', value: d.start },
+              { label: 'End', value: d.end },
+            ],
+          }))}
+          emptyText="No diagnoses recorded."
+        />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Allergies</h3>
+        <AllergiesSection allergies={profile.allergies} />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Vital Signs</h3>
+        <VitalSignsSection vitalSigns={profile.vitalSigns} />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Care Team</h3>
+        <EntryList
+          items={profile.providers.map((p, i) => ({
+            key: i,
+            primary: p.provider,
+            details: [{ label: 'Role', value: p.role }],
+          }))}
+          emptyText="No care team members recorded."
+        />
+      </div>
+
+      <div class="resident-record-card resident-record-section-card">
+        <h3>Contacts</h3>
+        <EntryList
+          items={profile.contacts.map((c, i) => ({
+            key: c.contactOrder ?? i,
+            primary: c.fullName,
+            details: [
+              { label: 'Relationship', value: c.relationship },
+              { label: 'Type', value: c.contactType },
+              { label: 'Home', value: c.homePhone },
+              { label: 'Cell', value: c.cellPhone },
+              { label: 'Work', value: c.workPhone },
+              { label: 'Email', value: c.email },
+            ],
+          }))}
+          emptyText="No contacts recorded."
+        />
+      </div>
+    </>
+  )
+}
+
 // `preact-router` passes matched path params (e.g. `:id`) as props on the
 // routed component. `id` is typed optional since the router's own typing
 // doesn't guarantee it's present, but in practice it always is when this
@@ -251,87 +340,7 @@ export function ResidentRecord({ id }: { id?: string }) {
         </div>
       </div>
 
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Demographics</h3>
-        <FieldList
-          fields={[
-            { label: 'Gender', value: profile.demographics?.gender ?? null },
-            { label: 'Birth Date', value: profile.demographics?.birthDate ?? null },
-            { label: 'Religion', value: profile.demographics?.religion ?? null },
-            { label: 'Marital Status', value: profile.demographics?.maritalStatus ?? null },
-            { label: 'Hospital', value: profile.demographics?.hospital ?? null },
-          ]}
-          emptyText="No demographic information recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Admission</h3>
-        <EntryList
-          items={profile.admissions.map((a: AdmissionEntry, i) => ({
-            key: i,
-            primary: a.dateTime || null,
-            details: [{ label: 'Admission Type', value: a.admissionType }],
-          }))}
-          emptyText="No admission records."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Diagnoses</h3>
-        <EntryList
-          items={profile.diagnoses.map((d, i) => ({
-            key: i,
-            primary: d.diagnosis ? (d.isPrimary ? `${d.diagnosis} (Primary)` : d.diagnosis) : null,
-            details: [
-              { label: 'Start', value: d.start },
-              { label: 'End', value: d.end },
-            ],
-          }))}
-          emptyText="No diagnoses recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Allergies</h3>
-        <AllergiesSection allergies={profile.allergies} />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Vital Signs</h3>
-        <VitalSignsSection vitalSigns={profile.vitalSigns} />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Care Team</h3>
-        <EntryList
-          items={profile.providers.map((p, i) => ({
-            key: i,
-            primary: p.provider,
-            details: [{ label: 'Role', value: p.role }],
-          }))}
-          emptyText="No care team members recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Contacts</h3>
-        <EntryList
-          items={profile.contacts.map((c, i) => ({
-            key: c.contactOrder ?? i,
-            primary: c.fullName,
-            details: [
-              { label: 'Relationship', value: c.relationship },
-              { label: 'Type', value: c.contactType },
-              { label: 'Home', value: c.homePhone },
-              { label: 'Cell', value: c.cellPhone },
-              { label: 'Work', value: c.workPhone },
-              { label: 'Email', value: c.email },
-            ],
-          }))}
-          emptyText="No contacts recorded."
-        />
-      </div>
+      <ResidentProfileCards profile={profile} />
     </div>
   )
 }

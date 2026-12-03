@@ -23,6 +23,7 @@ test('a last day and a reason are required, and the last day cannot be before th
   assert.equal(validateDischarge('2026-12-01', 'Moved away', '2022-03-14'), null)
   assert.match(validateDischarge('', 'Moved away', null) ?? '', /last day/i)
   assert.match(validateDischarge('2026-02-31', 'Moved away', null) ?? '', /not valid/)
+  assert.match(validateDischarge('2026-13-01', 'Moved away', null) ?? '', /not valid/)
   assert.match(validateDischarge('2022-01-01', 'Moved away', '2022-03-14') ?? '', /before the hire date/)
   assert.match(validateDischarge('2026-12-01', '   ', null) ?? '', /reason/i)
 })

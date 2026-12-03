@@ -16,7 +16,8 @@ const REASON = `${P}3758679`
 /** What is wrong with the discharge form, or null when it can be saved. `hireDate` is 'YYYY-MM-DD' when known. */
 export function validateDischarge(lastDay: string, reason: string, hireDate: string | null): string | null {
   if (!lastDay) return 'Enter the last day of employment.'
-  const valid = /^\d{4}-\d{2}-\d{2}$/.test(lastDay) && new Date(`${lastDay}T00:00:00Z`).toISOString().slice(0, 10) === lastDay
+  const t = new Date(`${lastDay}T00:00:00Z`)
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(lastDay) && !Number.isNaN(t.getTime()) && t.toISOString().slice(0, 10) === lastDay
   if (!valid) return 'That date is not valid.'
   if (hireDate && lastDay < hireDate) return 'The last day cannot be before the hire date.'
   if (!reason.trim()) return 'Enter the reason for leaving.'
