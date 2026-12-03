@@ -4,6 +4,9 @@ import type { RouterOnChangeArgs } from 'preact-router'
 import { Dashboard } from './pages/Dashboard.tsx'
 import { Residents } from './pages/Residents.tsx'
 import { AddResident } from './pages/AddResident.tsx'
+import { Providers } from './pages/Providers.tsx'
+import { ProviderRecord } from './pages/ProviderRecord.tsx'
+import { AddProvider } from './pages/AddProvider.tsx'
 import { ResidentProfile } from './pages/ResidentProfile.tsx'
 import { ResidentRecord } from './pages/ResidentRecord.tsx'
 import { Occupancy } from './pages/Occupancy.tsx'
@@ -77,6 +80,15 @@ function IconResidents() {
     </svg>
   )
 }
+function IconProviders() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <rect x="4" y="4" width="16" height="16" rx="2" />
+      <path d="M12 8v8" />
+      <path d="M8 12h8" />
+    </svg>
+  )
+}
 function IconIncidents() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -136,7 +148,10 @@ export function App() {
   const isExecutiveRoute = !isFullBleedRoute && !isMedicationsRoute
   // Active Staff covers the list and each person's record; Discharged Staff is its own list.
   // Active Residents covers the list and each person's record; Former Residents and Add New Resident are their own pages.
-  const onFormerResidents = path === '/residents/former' || path.includes('from=former')
+  // Active Providers covers the list and each provider's page; Former Providers and Add New Provider are their own pages.
+  const onFormerProviders = path === '/providers/former' || (path.startsWith('/providers/') && path.includes('from=former'))
+  const onActiveProviders = !onFormerProviders && (path === '/providers' || (path.startsWith('/providers/') && path !== '/providers/new'))
+  const onFormerResidents = path === '/residents/former' || (path.startsWith('/residents/') && path.includes('from=former'))
   const onActiveResidents = !onFormerResidents && (path === '/residents' || (path.startsWith('/residents/') && path !== '/residents/new'))
   const onActiveStaff = path === '/staff' || (path.startsWith('/staff/') && path !== '/staff/discharged' && path !== '/staff/new')
 
@@ -220,6 +235,22 @@ export function App() {
               <Link href="/residents/former" class={`db-nav-sublink${onFormerResidents ? ' active' : ''}`}>
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 Former Residents
+              </Link>
+              <div class="db-nav-group">
+                <IconProviders />
+                Providers
+              </div>
+              <Link href="/providers" class={`db-nav-sublink${onActiveProviders ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Active Providers
+              </Link>
+              <Link href="/providers/new" class={`db-nav-sublink${path === '/providers/new' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Add New Provider
+              </Link>
+              <Link href="/providers/former" class={`db-nav-sublink${onFormerProviders ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                Former Providers
               </Link>
               <a href="#">
                 <IconCensus />
@@ -332,6 +363,10 @@ export function App() {
           <Route path="/mar" component={EmarMedPass} />
           <Route path="/care-staff" component={CareStaffShift} />
           <Route path="/care-staff/phone" component={CareStaffPhone} />
+          <Route path="/providers" component={Providers} view="active" />
+          <Route path="/providers/former" component={Providers} view="former" />
+          <Route path="/providers/new" component={AddProvider} />
+          <Route path="/providers/:id" component={ProviderRecord} />
           <Route path="/staff" component={Employees} view="active" />
           <Route path="/staff/discharged" component={Employees} view="discharged" />
           <Route path="/staff/new" component={AddStaff} />
