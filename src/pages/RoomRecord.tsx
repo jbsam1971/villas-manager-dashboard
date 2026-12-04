@@ -185,9 +185,6 @@ export function RoomRecord({ id }: { id?: string }) {
       <section class="staff-panel" aria-label="Room history">
         <div class="staff-panel-head">
           <h2>History</h2>
-          <span>
-            <Link href="/reports/community/room-rate-history">Market rate history for all rooms</Link>
-          </span>
         </div>
         {history && history.length > 0 && (
           <div class="room-ranges">
