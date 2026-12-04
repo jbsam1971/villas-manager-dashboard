@@ -107,3 +107,39 @@
   object-fit: contain;
   background: #ffffff;
 }
+
+/* ---------- Edit this room: one simple form ---------- */
+
+.room-form.room-edit {
+  max-width: 780px;
+}
+
+.room-edit-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px 18px;
+  align-items: start;
+}
+
+.room-edit .add-field input,
+.room-edit .add-field select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.room-more-toggle {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--db-text-link);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.room-more {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}

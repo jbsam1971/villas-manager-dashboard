@@ -81,6 +81,8 @@ export interface EntryPanelProps {
   presets?: Record<string, string>
   /** An entry id from a link, opened (and found even outside the dates) when the list is first shown. */
   openId?: string
+  /** Called after a new entry or a change is saved, with the message to show. When given, the panel leaves it to this (for example, to go back to a list). */
+  afterSave?: (message: string) => void
 }
 
 type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; data: Loaded }
@@ -102,7 +104,7 @@ const errorText = (e: unknown): string => {
   return /CONCURRENT_MODIFICATION/i.test(m) ? 'Someone else changed this entry while you had it open. Close it, then open it again to see their change.' : m
 }
 
-export function EntryPanel({ source, recordId, title, where, presets, openId }: EntryPanelProps) {
+export function EntryPanel({ source, recordId, title, where, presets, openId, afterSave }: EntryPanelProps) {
   const today = useMemo(localToday, [])
   const def = presetRange(DEFAULT_RANGE, today)
   const [from, setFrom] = useState(def.from)
@@ -202,6 +204,7 @@ export function EntryPanel({ source, recordId, title, where, presets, openId }: 
   }
 
   const saved = (message: string) => {
+    if (afterSave) return afterSave(message)
     setEditing(null)
     setDeleting(null)
     setActionError('')
