@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
-import { Link } from 'preact-router'
+import { Link, route } from 'preact-router'
+import { setFlash } from '../lib/flash.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
 import { fetchRoomLog } from '../lib/roomHistory.ts'
@@ -39,7 +40,6 @@ export function RoomRecord({ id }: { id?: string }) {
   const [action, setAction] = useState<Action>(null)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [done, setDone] = useState<string | null>(null)
 
   // The form inputs. Dates are "2026-12-04" (what a date box gives).
   const today = toIso(new Date())
@@ -103,7 +103,6 @@ export function RoomRecord({ id }: { id?: string }) {
   const open = (a: Exclude<Action, null>) => {
     setAction(a)
     setProblem(null)
-    setDone(null)
     setFieldErrors({})
     setNote('')
     setEffective(today)
@@ -127,12 +126,11 @@ export function RoomRecord({ id }: { id?: string }) {
     setProblem(null)
     try {
       await work()
-      setDone(message)
-      setAction(null)
-      setReload((n) => n + 1)
+      // Saved: back to the Rooms list, which shows what happened.
+      setFlash(`Room ${room.roomName}: ${message}`)
+      route('/rooms')
     } catch (e) {
       if (e instanceof LogFailedError) {
-        setDone(null)
         setAction(null)
         setProblem(e.message)
         setReload((n) => n + 1)
@@ -250,11 +248,6 @@ export function RoomRecord({ id }: { id?: string }) {
             )}
           </div>
         </div>
-        {done && (
-          <p class="staff-note" role="status">
-            {done}
-          </p>
-        )}
         {problem && <p class="staff-error">{problem}</p>}
 
         {action === 'rate' && (

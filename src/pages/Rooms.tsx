@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { fetchRooms } from '../lib/rooms.ts'
+import { takeFlash } from '../lib/flash.ts'
 import type { Room } from '../lib/rooms.ts'
 import { GqlError } from '../lib/gql.ts'
 import { bedsText, isoToPlatformDate, rateText } from '../lib/roomRules.ts'
@@ -15,6 +16,8 @@ export function Rooms() {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
   const [query, setQuery] = useState('')
   const [show, setShow] = useState('all')
+  // A message left by the page that sent you here ("Room 201 was added"), shown once.
+  const [notice] = useState(() => takeFlash())
 
   useEffect(() => {
     let cancelled = false
@@ -70,6 +73,12 @@ export function Rooms() {
           {visible.length} of {rooms.length} shown
         </span>
       </div>
+
+      {notice && (
+        <p class="staff-note" role="status">
+          ✓ {notice}
+        </p>
+      )}
 
       <div class="staff-cards">
         <div class="staff-card">

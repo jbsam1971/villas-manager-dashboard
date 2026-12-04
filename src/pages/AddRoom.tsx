@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Link, route } from 'preact-router'
+import { setFlash } from '../lib/flash.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import { BLANK_ROOM, CLASSIFICATIONS, MAX_BEDS, validateNewRoom } from '../lib/roomRules.ts'
 import type { NewRoom, RoomErrors } from '../lib/roomRules.ts'
@@ -57,8 +58,9 @@ export function AddRoom() {
     if (Object.keys(found).length > 0) return
     setBusy(true)
     try {
-      const { id } = await createRoom(form)
-      route(`/rooms/${encodeURIComponent(id)}`)
+      await createRoom(form)
+      setFlash(`Room ${form.name.trim()} was added.`)
+      route('/rooms')
     } catch (err) {
       if (err instanceof GqlError && err.code === 'UNAUTHENTICATED') setSignedOut(true)
       else if (err instanceof LogFailedError) {
