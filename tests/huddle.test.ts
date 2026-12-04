@@ -211,6 +211,7 @@ test('the huddle log report: newest first, date range, and items raised that day
   assert.equal(r.rows[0].cells[4], 'Not finished')
   assert.equal(r.summaries.find((s) => s.label === 'Finished')?.value, '1')
   assert.equal(r.columns.length, r.rows[0].cells.length)
+  assert.equal(r.rows[0].href, '/huddle/day/2026-12-03', 'the date opens that whole huddle')
 })
 
 console.log(`\n${passed} passed`)

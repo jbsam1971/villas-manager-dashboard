@@ -332,6 +332,8 @@ export function groupProblems(problems: MedPassProblem[]): ProblemGroup[] {
 
 export interface ReportRowLike {
   cells: Array<string | number | null>
+  /** Where the first cell links to. */
+  href?: string
   tone?: 'high' | 'warn' | 'ok' | 'info'
 }
 
@@ -391,7 +393,7 @@ export function buildHuddleLogReport(logs: HuddleLog[], items: ActionItem[], f: 
   for (const a of items) if (a.raised) raisedOn.set(a.raised, (raisedOn.get(a.raised) ?? 0) + 1)
   const wanted = logs.filter((l) => l.date && (!f.from || l.date >= f.from) && (!f.to || l.date <= f.to)).sort((a, b) => b.date.localeCompare(a.date))
   const brief = (s: string) => (s.length > 140 ? `${s.slice(0, 137)}…` : s || '—')
-  const rows: ReportRowLike[] = wanted.map((l) => ({ cells: [prettyDay(l.date), l.ledBy || '—', brief(l.attendees), raisedOn.get(l.date) ?? 0, l.finishedAt ? 'Finished' : 'Not finished', brief(l.notes)], tone: l.finishedAt ? undefined : 'warn' }))
+  const rows: ReportRowLike[] = wanted.map((l) => ({ href: `/huddle/day/${l.date}`, cells: [prettyDay(l.date), l.ledBy || '—', brief(l.attendees), raisedOn.get(l.date) ?? 0, l.finishedAt ? 'Finished' : 'Not finished', brief(l.notes)], tone: l.finishedAt ? undefined : 'warn' }))
   const finished = wanted.filter((l) => l.finishedAt).length
   return {
     columns: [
@@ -408,7 +410,7 @@ export function buildHuddleLogReport(logs: HuddleLog[], items: ActionItem[], f: 
       { label: 'Finished', value: String(finished), tone: 'ok' },
       { label: 'Action items raised', value: String(wanted.reduce((s, l) => s + (raisedOn.get(l.date) ?? 0), 0)) },
     ],
-    notes: ['A huddle counts as finished when someone presses Finish huddle on the Morning Huddle page.'],
+    notes: ['Click a date to open that whole huddle: who attended, the numbers saved that morning, staff input, action items and notes.', 'A huddle counts as finished when someone presses Finish huddle on the Morning Huddle page.'],
   }
 }
 
