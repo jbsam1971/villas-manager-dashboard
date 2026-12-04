@@ -1,0 +1,228 @@
+/* Morning Huddle page — builds on staff.css. */
+.hd-page {
+  max-width: 1100px;
+}
+
+.hd-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.hd-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hd-clock {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--blu-700);
+}
+
+.hd-clock-of {
+  font-size: 0.85rem;
+  color: var(--db-text-secondary);
+}
+
+.hd-clock-over {
+  color: var(--db-status-error-ink);
+}
+
+.hd-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.hd-strip-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 14px 16px;
+  background: var(--db-surface-raised);
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-panel);
+}
+
+.hd-strip-value {
+  font-family: var(--font-display);
+  font-size: 1.8rem;
+  line-height: 1.1;
+}
+
+.hd-strip-bad {
+  border-color: var(--db-status-error);
+  background: var(--db-status-error-soft);
+}
+
+.hd-step {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-right: 10px;
+  border-radius: 50%;
+  background: var(--blu-500);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.hd-section h3 {
+  margin: 0 0 8px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.hd-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 24px;
+}
+
+.hd-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.hd-note {
+  margin: 14px 0 0;
+  font-size: 13px;
+}
+
+.hd-gap {
+  margin-left: 8px;
+}
+
+.hd-items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+}
+
+.hd-item {
+  display: grid;
+  grid-template-columns: 34px 1fr auto;
+  align-items: start;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ink-100);
+}
+
+.hd-item:last-child {
+  border-bottom: 0;
+}
+
+.hd-item-done .hd-item-text {
+  text-decoration: line-through;
+  color: var(--db-text-secondary);
+}
+
+.hd-check {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+}
+
+.hd-check input {
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+}
+
+.hd-item-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hd-item-text {
+  font-weight: 600;
+}
+
+.hd-item-meta {
+  font-size: 13px;
+}
+
+.hd-item-details {
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.hd-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding-top: 14px;
+  max-width: 820px;
+}
+
+.hd-form textarea {
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 1px solid var(--ink-200);
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+  resize: vertical;
+}
+
+.hd-wide {
+  grid-column: 1 / -1;
+}
+
+.hd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.hd-msg-ok {
+  color: var(--db-status-ok-ink);
+  font-weight: 600;
+}
+
+.hd-foot {
+  margin: 0;
+  font-size: 13px;
+}
+
+@media (max-width: 720px) {
+  .hd-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media print {
+  .hd-noprint {
+    display: none !important;
+  }
+
+  .hd-section,
+  .hd-strip-cell {
+    break-inside: avoid;
+    border-color: #999;
+  }
+
+  .hd-form textarea,
+  .hd-form input,
+  .hd-form select {
+    border-color: #999;
+  }
+}

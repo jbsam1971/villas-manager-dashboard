@@ -508,9 +508,11 @@ test('occupancy & revenue: market rate against billing by room, financial occupa
   assert.equal(buildOccupancyRevenueReport([], [], { care: 'all' }).summaries![1].value, '—')
 })
 
-test('occupancy & revenue is registered in Community Reports', () => {
+test('occupancy & revenue and the two morning huddle reports are registered in Community Reports', () => {
   assert.ok(findReport('community', 'occupancy-revenue'))
-  assert.equal(REPORT_GROUPS.find((g) => g.id === 'community')!.reports.length, 6)
+  assert.ok(findReport('community', 'huddle-actions'))
+  assert.ok(findReport('community', 'huddle-log'))
+  assert.equal(REPORT_GROUPS.find((g) => g.id === 'community')!.reports.length, 8)
 })
 
 test('revenue by charge: totals, residents billed, average and share, largest first', () => {

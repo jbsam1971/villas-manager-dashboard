@@ -10,6 +10,7 @@ import { Rooms } from './pages/Rooms.tsx'
 import { AddRoom } from './pages/AddRoom.tsx'
 import { RoomRecord } from './pages/RoomRecord.tsx'
 import { Settings } from './pages/Settings.tsx'
+import { Huddle } from './pages/Huddle.tsx'
 import { useBranding } from './lib/brandingStore.ts'
 import { Providers } from './pages/Providers.tsx'
 import { ProviderRecord } from './pages/ProviderRecord.tsx'
@@ -44,6 +45,16 @@ function IconToday() {
       <rect x="14" y="3" width="7" height="5" rx="1" />
       <rect x="14" y="12" width="7" height="9" rx="1" />
       <rect x="3" y="16" width="7" height="5" rx="1" />
+    </svg>
+  )
+}
+function IconHuddle() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="8" cy="8" r="2.6" />
+      <circle cx="16" cy="8" r="2.6" />
+      <path d="M3 19c0-3 2.2-5 5-5s5 2 5 5" />
+      <path d="M13 14.3c.9-.5 1.9-.8 3-.8 2.8 0 5 2 5 5" />
     </svg>
   )
 }
@@ -183,6 +194,10 @@ export function App() {
                 <IconToday />
                 Today
               </Link>
+              <Link activeClassName="active" href="/huddle">
+                <IconHuddle />
+                Morning Huddle
+              </Link>
               <NavGroup icon={<IconStaffing />} label="HR & Staffing" active={menuGroup === 'staff'}>
                 <Link href="/staff" class={`db-nav-sublink${onActiveStaff ? ' active' : ''}`}>
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
@@ -301,6 +316,7 @@ export function App() {
           <Route path="/residents/profile/:id" component={ResidentProfile} />
           <Route path="/residents/:id" component={ResidentRecord} />
           <Route path="/settings" component={Settings} />
+          <Route path="/huddle" component={Huddle} />
           <Route path="/rooms" component={Rooms} />
           <Route path="/rooms/new" component={AddRoom} />
           <Route path="/rooms/:id" component={RoomRecord} />

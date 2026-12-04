@@ -226,9 +226,9 @@ export function Dashboard() {
             <IconExport />
             Export
           </button>
-          <button type="button" class="mh-btn mh-btn-primary">
+          <Link class="mh-btn mh-btn-primary" href="/huddle">
             Start morning huddle
-          </button>
+          </Link>
         </div>
       </header>
 
@@ -258,9 +258,9 @@ export function Dashboard() {
             </ul>
           </div>
           <div class="mh-overnight-actions">
-            <a class="mh-btn mh-btn-primary" href="#">
+            <Link class="mh-btn mh-btn-primary" href="/huddle">
               Open huddle notes
-            </a>
+            </Link>
             <a class="mh-btn mh-btn-outline-dark" href="#">
               See the {overnight.sourceEntryCount} source entries
             </a>
