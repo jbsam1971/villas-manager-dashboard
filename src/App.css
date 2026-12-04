@@ -105,11 +105,6 @@
   flex-shrink: 0;
 }
 
-.db-nav-links-existing {
-  padding-top: 14px;
-  border-top: 1px solid var(--db-border-deep);
-}
-
 .db-nav-section-label {
   display: block;
   padding: 0 14px 8px;

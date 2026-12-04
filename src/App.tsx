@@ -40,22 +40,6 @@ function IconToday() {
     </svg>
   )
 }
-function IconCensus() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <path d="M2 20V8l10-5 10 5v12" />
-      <path d="M6 20v-7h12v7" />
-      <path d="M2 20h20" />
-    </svg>
-  )
-}
-function IconClinical() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <path d="M3 12h4l2-5 4 10 2-5h6" />
-    </svg>
-  )
-}
 function IconMedications() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -88,24 +72,6 @@ function IconProviders() {
       <rect x="4" y="4" width="16" height="16" rx="2" />
       <path d="M12 8v8" />
       <path d="M8 12h8" />
-    </svg>
-  )
-}
-function IconIncidents() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <path d="M12 3l10 18H2z" />
-      <path d="M12 10v5" />
-      <path d="M12 18v.5" />
-    </svg>
-  )
-}
-function IconSurvey() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
-      <rect x="5" y="4" width="14" height="17" rx="1.5" />
-      <path d="M9 4V2.5h6V4" />
-      <path d="M9 13l2 2 4-4" />
     </svg>
   )
 }
@@ -271,30 +237,14 @@ export function App() {
                   {label}
                 </Link>
               ))}
-              <a href="#">
-                <IconCensus />
-                Census &amp; occupancy
-              </a>
-              <a href="#">
-                <IconClinical />
-                Clinical
-              </a>
-              <a href="#">
+              <div class="db-nav-group">
                 <IconMedications />
                 Medications
-              </a>
-              <Link href="/mar" class="db-nav-sublink">
+              </div>
+              <Link href="/mar" class={`db-nav-sublink${path === '/mar' ? ' active' : ''}`}>
                 <span class="db-nav-sublink-dot" aria-hidden="true" />
                 MAR
               </Link>
-              <a href="#">
-                <IconIncidents />
-                Incidents
-              </a>
-              <a href="#">
-                <IconSurvey />
-                Survey readiness
-              </a>
             </div>
           )}
 
@@ -311,52 +261,6 @@ export function App() {
               <a href="#reports">Medication reports</a>
             </div>
           )}
-
-          <div class="db-nav-links db-nav-links-existing">
-            <span class="db-nav-section-label">Existing reports</span>
-            <Link activeClassName="active" href="/residents">
-              Active Residents
-            </Link>
-            <Link activeClassName="active" href="/residents/former">
-              Former Residents
-            </Link>
-            <Link activeClassName="active" href="/occupancy">
-              Occupancy
-            </Link>
-            <Link activeClassName="active" href="/rent-roll">
-              Rent Roll
-            </Link>
-            <Link activeClassName="active" href="/care-staff">
-              Care staff view (preview)
-            </Link>
-            <Link activeClassName="active" href="/care-staff/phone">
-              Care staff phone view (preview)
-            </Link>
-            <Link activeClassName="active" href="/staff">
-              Active Staff
-            </Link>
-            <Link activeClassName="active" href="/staff/discharged">
-              Discharged Staff
-            </Link>
-            <Link activeClassName="active" href="/schedule">
-              Staff schedule
-            </Link>
-            <Link activeClassName="active" href="/timecards">
-              Timecards
-            </Link>
-            <Link activeClassName="active" href="/payroll">
-              Payroll export
-            </Link>
-            <Link activeClassName="active" href="/schedule/texting">
-              Staff texting setup
-            </Link>
-            <Link activeClassName="active" href="/staff-phone">
-              Staff phone: open shift text
-            </Link>
-            <Link activeClassName="active" href="/time-clock">
-              Staff time clock (phone)
-            </Link>
-          </div>
 
           <div class="db-nav-sync">
             <span class="db-nav-sync-dot" aria-hidden="true" />
