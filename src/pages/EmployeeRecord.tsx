@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Link } from 'preact-router'
+import { EntryPanel } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchEmployeeDetail, formatDate, tenure, CREDENTIAL_STATUS_LABEL } from '../lib/staff.ts'
 import type { EmployeeDetail, Section, CredentialStatus } from '../lib/staff.ts'
 import { formatMoney } from '../lib/formData.ts'
@@ -26,6 +28,17 @@ type LoadState =
   | { status: 'ready'; detail: EmployeeDetail }
 
 type TabId = 'overview' | 'pay' | 'creds' | 'time' | 'off' | 'onboarding' | 'performance' | 'documents'
+
+/** The lists of past entries shown under each tab. */
+const TAB_ENTRIES: Partial<Record<TabId, string[]>> = {
+  pay: ['pay-history', 'job-history'],
+  creds: ['certifications'],
+  time: ['timecards'],
+  off: ['time-off'],
+  onboarding: ['onboarding'],
+  performance: ['reviews'],
+  documents: ['documents'],
+}
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'overview', label: 'Overview' },
@@ -657,6 +670,10 @@ export function EmployeeRecord({ id }: { id?: string }) {
       {tab === 'performance' && <PerformanceTab d={d} />}
       {tab === 'onboarding' && <OnboardingTab employee={e} />}
       {tab === 'documents' && <DocumentsTab employee={e} />}
+
+      {(TAB_ENTRIES[tab] ?? []).map((k) => (
+        <EntryPanel key={`${k}-${e.staffRecordId}`} source={sourceByKey(k)!} recordId={e.staffRecordId} />
+      ))}
 
       <p class="staff-note">The same employee record feeds the staff schedule, the time clock, eMAR sign-in rights and the signature key on MAR reports.</p>
     </div>

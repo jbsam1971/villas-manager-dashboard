@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
+import { EntryPanel } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import type { ComponentChildren } from 'preact'
 import {
   ABOUT_CHOICES,
@@ -543,8 +545,13 @@ export function Huddle() {
         </section>
       )}
 
+      <div class="hd-noprint">
+        <EntryPanel source={sourceByKey('huddle-notes')!} title="Past huddles" />
+        <EntryPanel source={sourceByKey('huddle-actions')!} title="Past action items" />
+      </div>
+
       <p class="staff-muted hd-noprint hd-foot">
-        <Link href="/reports/community/huddle-actions">All action items report</Link>
+        <Link href="/reports/community/huddle-log">Huddle log report</Link> · <Link href="/reports/community/huddle-actions">Action items report</Link>
       </p>
     </div>
   )

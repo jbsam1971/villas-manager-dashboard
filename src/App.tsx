@@ -11,6 +11,7 @@ import { AddRoom } from './pages/AddRoom.tsx'
 import { RoomRecord } from './pages/RoomRecord.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { Huddle } from './pages/Huddle.tsx'
+import { PastEntries, PastEntriesHome } from './pages/PastEntries.tsx'
 import { useBranding } from './lib/brandingStore.ts'
 import { Providers } from './pages/Providers.tsx'
 import { ProviderRecord } from './pages/ProviderRecord.tsx'
@@ -317,6 +318,8 @@ export function App() {
           <Route path="/residents/:id" component={ResidentRecord} />
           <Route path="/settings" component={Settings} />
           <Route path="/huddle" component={Huddle} />
+          <Route path="/history" component={PastEntriesHome} />
+          <Route path="/history/:source" component={PastEntries} />
           <Route path="/rooms" component={Rooms} />
           <Route path="/rooms/new" component={AddRoom} />
           <Route path="/rooms/:id" component={RoomRecord} />

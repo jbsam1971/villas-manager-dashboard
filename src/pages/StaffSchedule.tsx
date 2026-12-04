@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
+import { LazyEntryPanel } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchScheduleData, ROLE_ORDER, roleGroup } from '../lib/scheduleData.ts'
 import type { ScheduleData, SchedEmployee } from '../lib/scheduleData.ts'
 import { addDays, budgetColor, careHoursPerResidentDay, compareToBudget, coverageForDay, dayOfWeek, shiftCosts, shiftHours, weekStartOf, weekTotals } from '../lib/scheduling/calc.ts'
@@ -807,6 +809,10 @@ export function StaffSchedule() {
           </dl>
         </section>
       </div>
+
+      {['shift-changes', 'call-offs', 'shift-offers', 'text-messages'].map((k) => (
+        <LazyEntryPanel key={k} source={sourceByKey(k)!} />
+      ))}
     </div>
   )
 }

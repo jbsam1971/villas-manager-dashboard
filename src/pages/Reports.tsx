@@ -9,7 +9,9 @@ export function ReportsHub() {
       <div class="rpt-head">
         <h1>Reports</h1>
       </div>
-      <p class="rpt-lede">Choose a group, then pick the report you need.</p>
+      <p class="rpt-lede">
+        Choose a group, then pick the report you need. To look back at the entries themselves, use <Link href="/history">Past Entries</Link>.
+      </p>
       <div class="rpt-cards">
         {REPORT_GROUPS.map((g) => (
           <Link key={g.id} class="rpt-card" href={`/reports/${g.id}`}>

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Link, route } from 'preact-router'
+import { EntryPanel } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import { setFlash } from '../lib/flash.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
@@ -390,7 +392,9 @@ export function RoomRecord({ id }: { id?: string }) {
       <section class="staff-panel" aria-label="Room history">
         <div class="staff-panel-head">
           <h2>History</h2>
-          <Link href="/reports/community/room-rate-history">Market rate history for all rooms</Link>
+          <span>
+            <Link href="/reports/community/room-rate-history">Market rate history for all rooms</Link>
+          </span>
         </div>
         {history && history.length > 0 && (
           <div class="room-ranges">
@@ -423,36 +427,18 @@ export function RoomRecord({ id }: { id?: string }) {
                 </div>
               </>
             )}
-            <h3>Every change</h3>
           </div>
         )}
         {historyProblem && <p class="staff-error">Could not load the history: {historyProblem}</p>}
         {!historyProblem && history === null && <p class="staff-muted">Loading history…</p>}
         {history && history.length === 0 && <p class="staff-muted">No changes recorded yet. Changes made on this page are listed here.</p>}
-        {history?.map((h) => (
-          <div key={h.id} class="room-history-row">
-            <span>
-              <span class="staff-name">{h.changeType || 'Change'}</span>
-              <br />
-              <span class="staff-sub">{h.changedAt}</span>
-            </span>
-            <span>
-              {h.effective ? `Effective ${h.effective}` : ''}
-              <br />
-              <span class="staff-sub">{h.changedBy}</span>
-            </span>
-            <span>
-              {h.oldValue || h.newValue ? `${h.oldValue || '—'} → ${h.newValue || '—'}` : ''}
-              {h.note && (
-                <>
-                  <br />
-                  <span class="staff-sub">{h.note}</span>
-                </>
-              )}
-            </span>
-          </div>
-        ))}
       </section>
+
+      <EntryPanel
+        source={sourceByKey('room-changes')!}
+        title={`Room ${room.roomName} history`}
+        where={(e) => e.fields.find((f) => f.label === 'Room Entry ID')?.text === room.id}
+      />
     </div>
   )
 }

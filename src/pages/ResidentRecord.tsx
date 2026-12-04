@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
+import { LazyEntryPanel, useRecordId } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchResidentBillings } from '../lib/billing.ts'
 import type { ResidentBillingsResult } from '../lib/billing.ts'
 import { fetchResidentProfile } from '../lib/residentProfile.ts'
@@ -341,6 +343,22 @@ export function ResidentRecord({ id }: { id?: string }) {
       </div>
 
       <ResidentProfileCards profile={profile} />
+
+      <ResidentEntries entryId={id} />
     </div>
+  )
+}
+
+/** Past entries for one resident: each list loads only when opened. */
+function ResidentEntries({ entryId }: { entryId?: string }) {
+  const { recordId, failed } = useRecordId(entryId)
+  if (failed) return <p class="resident-record-error">Past entries could not be found for this resident.</p>
+  if (!recordId) return <p class="resident-record-not-found">Loading past entries…</p>
+  return (
+    <>
+      {['vitals', 'diagnoses', 'allergies', 'admissions', 'warnings'].map((k) => (
+        <LazyEntryPanel key={k} source={sourceByKey(k)!} recordId={recordId} />
+      ))}
+    </>
   )
 }

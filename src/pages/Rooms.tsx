@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
+import { EntryPanel } from '../components/EntryPanel.tsx'
+import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import { takeFlash } from '../lib/flash.ts'
 import type { Room } from '../lib/rooms.ts'
@@ -150,6 +152,8 @@ export function Rooms() {
           Rooms that count feed census, occupancy and revenue reporting ({bedsText(totalBeds)} counted today). Open a room to change its market rate or beds, or to take it out of the count.
         </p>
       </section>
+
+      <EntryPanel source={sourceByKey('room-changes')!} title="Room history (all rooms)" />
     </div>
   )
 }
