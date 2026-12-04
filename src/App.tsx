@@ -9,6 +9,8 @@ import { AddResident } from './pages/AddResident.tsx'
 import { Rooms } from './pages/Rooms.tsx'
 import { AddRoom } from './pages/AddRoom.tsx'
 import { RoomRecord } from './pages/RoomRecord.tsx'
+import { Settings } from './pages/Settings.tsx'
+import { useBranding } from './lib/brandingStore.ts'
 import { Providers } from './pages/Providers.tsx'
 import { ProviderRecord } from './pages/ProviderRecord.tsx'
 import { AddProvider } from './pages/AddProvider.tsx'
@@ -90,6 +92,14 @@ function IconReports() {
     </svg>
   )
 }
+function IconSettings() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+      <circle cx="12" cy="12" r="3" />
+      <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1" />
+    </svg>
+  )
+}
 function IconChartingStaff() {
   return (
     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
@@ -103,6 +113,8 @@ function IconChartingStaff() {
 
 export function App() {
   const [path, setPath] = useState(window.location.pathname)
+  // The community name, line and logo at the top of the menu (set on the Settings page).
+  const branding = useBranding()
   // The Care Staff shift view is a standalone, full-bleed tablet/phone page
   // (its own header, no manager sidebar) — matching the Design artifact's
   // CareStaff.dc.html, which has no left nav at all. The manager sidebar
@@ -139,12 +151,12 @@ export function App() {
       {!isFullBleedRoute && (
         <nav class="db-nav" aria-label="Dashboard sections">
           <div class="db-nav-brand">
-            <div class="db-nav-logo" aria-label="Community logo">
-              LOGO
+            <div class={`db-nav-logo${branding.logo ? ' db-nav-logo-image' : ''}`} aria-label="Community logo">
+              {branding.logo ? <img src={branding.logo} alt="" /> : 'LOGO'}
             </div>
             <div class="db-nav-brand-text">
-              <span class="db-nav-brand-name">[Community name]</span>
-              <span class="db-nav-brand-sub">Assisted Living · Memory Care</span>
+              <span class="db-nav-brand-name">{branding.name}</span>
+              {branding.subtitle && <span class="db-nav-brand-sub">{branding.subtitle}</span>}
             </div>
           </div>
 
@@ -255,6 +267,15 @@ export function App() {
             </div>
           )}
 
+          {isExecutiveRoute && (
+            <div class="db-nav-links">
+              <Link href="/settings" class={path === '/settings' ? 'active' : undefined}>
+                <IconSettings />
+                Settings
+              </Link>
+            </div>
+          )}
+
           {isMedicationsRoute && (
             <div class="db-nav-links">
               <span class="db-nav-section-label">Jump to</span>
@@ -283,6 +304,7 @@ export function App() {
           <Route path="/residents/new" component={AddResident} />
           <Route path="/residents/profile/:id" component={ResidentProfile} />
           <Route path="/residents/:id" component={ResidentRecord} />
+          <Route path="/settings" component={Settings} />
           <Route path="/rooms" component={Rooms} />
           <Route path="/rooms/new" component={AddRoom} />
           <Route path="/rooms/:id" component={RoomRecord} />

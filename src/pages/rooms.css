@@ -44,3 +44,38 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* Settings page: the logo picker. */
+.settings-logo {
+  display: grid;
+  gap: 8px;
+  padding-top: 14px;
+}
+
+.settings-logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+}
+
+.settings-logo-preview {
+  width: 88px;
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--db-border-subtle);
+  border-radius: 6px;
+  background: var(--blu-900);
+  color: var(--db-text-inverse-secondary);
+  font-size: 13px;
+  overflow: hidden;
+}
+
+.settings-logo-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: #ffffff;
+}

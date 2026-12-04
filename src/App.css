@@ -234,3 +234,18 @@
     transition: none;
   }
 }
+
+/* A picture set as the community logo fills the logo box instead of the dashed placeholder. */
+.db-nav-logo-image {
+  border: 0;
+  background: #ffffff;
+  padding: 3px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.db-nav-logo-image img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
