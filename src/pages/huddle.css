@@ -226,3 +226,48 @@
     border-color: #999;
   }
 }
+
+.hd-back {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+.hd-record-text {
+  white-space: pre-wrap;
+  margin: 0;
+}
+
+.hd-finished-note {
+  margin: 0;
+  padding: 10px 14px;
+  border-radius: var(--db-radius, 8px);
+  background: var(--db-status-ok-bg, #e8f5ec);
+  color: var(--db-status-ok-ink, #1b5e20);
+  font-weight: 600;
+}
+
+.hd-confirm {
+  border: 1px solid var(--db-status-warn-ink, #8a5a00);
+  background: var(--db-status-warn-bg, #fff6e0);
+  border-radius: var(--db-radius, 8px);
+  padding: 12px 14px;
+}
+
+.hd-confirm p {
+  margin: 0 0 10px;
+}
+
+.hd-past-count {
+  margin: 12px 0 8px;
+}
+
+.hd-past-table td,
+.hd-past-table th {
+  text-align: left;
+  vertical-align: top;
+}
+
+/* An item with no checkbox (read-only record): text, then the status. */
+.hd-record .hd-item {
+  grid-template-columns: 1fr auto;
+}

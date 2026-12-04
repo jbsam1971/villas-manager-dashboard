@@ -138,7 +138,7 @@ test('the day’s notes: names and boxes are length-checked and saved trimmed; F
 
 test('a log is read back, and the right one is found for a day', () => {
   const l = parseLog({ id: 'l1', rowVersion: 2, data: [di('Huddle Date', '12/03/2026'), di('Led By', 'Dana'), di('Attendees', 'A, B'), di('Staff Input', ''), di('Notes', 'Fine'), di('Finished At', '12/03/2026 9:10AM')] })
-  assert.deepEqual(l, { id: 'l1', version: 2, date: '2026-12-03', ledBy: 'Dana', attendees: 'A, B', staffInput: '', notes: 'Fine', finishedAt: '12/03/2026 9:10AM' })
+  assert.deepEqual(l, { id: 'l1', version: 2, date: '2026-12-03', ledBy: 'Dana', attendees: 'A, B', staffInput: '', notes: 'Fine', finishedAt: '12/03/2026 9:10AM', snapshot: '' })
   const a = { ...l, id: 'a', date: TODAY, notes: '' }
   const b = { ...l, id: 'b', date: TODAY, notes: 'A longer set of notes' }
   assert.equal(logForDay([a, b], TODAY)?.id, 'b', 'two entries for one day: the fuller one')
@@ -146,7 +146,7 @@ test('a log is read back, and the right one is found for a day', () => {
 })
 
 test('recent huddles are the earlier days, newest first, limited', () => {
-  const mk = (d: string): HuddleLog => ({ id: d, version: 1, date: d, ledBy: '', attendees: '', staffInput: '', notes: '', finishedAt: '' })
+  const mk = (d: string): HuddleLog => ({ id: d, version: 1, date: d, ledBy: '', attendees: '', staffInput: '', notes: '', finishedAt: '', snapshot: '' })
   const logs = [mk('2026-12-01'), mk(TODAY), mk('2026-12-03'), mk('2026-11-30')]
   assert.deepEqual(recentLogs(logs, TODAY, 2).map((l) => l.date), ['2026-12-03', '2026-12-01'])
 })
@@ -202,7 +202,7 @@ test('the action item report: filters by status and owner, counts, and days to c
 })
 
 test('the huddle log report: newest first, date range, and items raised that day', () => {
-  const mk = (d: string, finished: boolean): HuddleLog => ({ id: d, version: 1, date: d, ledBy: 'Dana', attendees: 'A', staffInput: '', notes: 'n', finishedAt: finished ? `${d} 9:00AM` : '' })
+  const mk = (d: string, finished: boolean): HuddleLog => ({ id: d, version: 1, date: d, ledBy: 'Dana', attendees: 'A', staffInput: '', notes: 'n', finishedAt: finished ? `${d} 9:00AM` : '', snapshot: '' })
   const logs = [mk('2026-12-02', true), mk('2026-12-03', false), mk('2026-11-20', true)]
   const items = [item({ raised: '2026-12-03' }), item({ raised: '2026-12-03' }), item({ raised: '2026-12-02' })]
   const r = buildHuddleLogReport(logs, items, { from: '2026-12-01', to: '' })

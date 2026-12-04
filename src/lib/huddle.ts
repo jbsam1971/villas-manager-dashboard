@@ -18,7 +18,7 @@ export const LOG_FORM = '1000001__FID_huddleLog'
 
 const P = '1000101___'
 export const ACTION_FIELD = { item: `${P}4760392`, owner: `${P}4760393`, due: `${P}4760394`, done: `${P}4760395`, raised: `${P}4760396`, doneOn: `${P}4760397`, about: `${P}4760398`, details: `${P}4760399` }
-export const LOG_FIELD = { date: `${P}4760386`, ledBy: `${P}4760387`, attendees: `${P}4760388`, staffInput: `${P}4760389`, notes: `${P}4760390`, finishedAt: `${P}4760391` }
+export const LOG_FIELD = { date: `${P}4760386`, ledBy: `${P}4760387`, attendees: `${P}4760388`, staffInput: `${P}4760389`, notes: `${P}4760390`, finishedAt: `${P}4760391`, snapshot: `${P}4760407` }
 
 export const MAX_ITEM = 200
 export const MAX_OWNER = 60
@@ -213,6 +213,8 @@ export interface HuddleLog extends HuddleNotes {
   date: string
   /** When it was finished, as the platform shows it ("12/04/2026 9:12AM"), or ''. */
   finishedAt: string
+  /** The day's numbers as saved when the huddle was finished (JSON text; see huddleRecord.ts), or ''. */
+  snapshot: string
 }
 
 export type NotesErrors = Partial<Record<keyof HuddleNotes, string>>
@@ -227,7 +229,7 @@ export function validateNotes(n: HuddleNotes): NotesErrors {
 }
 
 /** The values saved for a day's notes. A blank box clears the field. `finishedAt` is set only when the huddle is finished. */
-export function notesValues(dateIso: string, n: HuddleNotes, finishedAt?: Date): Record<string, unknown> {
+export function notesValues(dateIso: string, n: HuddleNotes, finishedAt?: Date, snapshot?: string): Record<string, unknown> {
   const v: Record<string, unknown> = {
     [LOG_FIELD.date]: isoToPlatformDate(dateIso),
     [LOG_FIELD.ledBy]: n.ledBy.trim(),
@@ -236,6 +238,7 @@ export function notesValues(dateIso: string, n: HuddleNotes, finishedAt?: Date):
     [LOG_FIELD.notes]: n.notes.trim(),
   }
   if (finishedAt) v[LOG_FIELD.finishedAt] = platformDateTime(finishedAt)
+  if (finishedAt && snapshot) v[LOG_FIELD.snapshot] = snapshot
   return v
 }
 
@@ -250,6 +253,7 @@ export function parseLog(row: { id: string; rowVersion: number; data: FormEntryD
     staffInput: text(d, 'Staff Input'),
     notes: text(d, 'Notes'),
     finishedAt: getField(d, 'Finished At')?.valueAsString?.trim() ?? '',
+    snapshot: text(d, 'Huddle snapshot'),
   }
 }
 
@@ -446,13 +450,14 @@ export async function setItemDone(a: ActionItem, done: boolean, today: string): 
 }
 
 /** Saves the day's notes: changes the day's entry, or creates it the first time. */
-export async function saveHuddleNotes(existing: HuddleLog | undefined, day: string, n: HuddleNotes, finishedAt?: Date): Promise<HuddleLog> {
-  const values = notesValues(day, n, finishedAt)
+export async function saveHuddleNotes(existing: HuddleLog | undefined, day: string, n: HuddleNotes, finishedAt?: Date, snapshot?: string): Promise<HuddleLog> {
+  if (existing?.finishedAt) throw new Error('This huddle is finished and locked. It cannot be changed.')
+  const values = notesValues(day, n, finishedAt, snapshot)
   const clean = { ledBy: n.ledBy.trim(), attendees: n.attendees.trim(), staffInput: n.staffInput.trim(), notes: n.notes.trim() }
   if (existing) {
     const saved = await updateRow(existing.id, values, existing.version)
-    return { ...existing, ...clean, version: saved.rowVersion, finishedAt: finishedAt ? platformDateTime(finishedAt) : existing.finishedAt }
+    return { ...existing, ...clean, version: saved.rowVersion, finishedAt: finishedAt ? platformDateTime(finishedAt) : existing.finishedAt, snapshot: finishedAt && snapshot ? snapshot : existing.snapshot }
   }
   const saved = await createRow(LOG_FORM, values)
-  return { id: saved.id, version: saved.rowVersion, date: day, ...clean, finishedAt: finishedAt ? platformDateTime(finishedAt) : '' }
+  return { id: saved.id, version: saved.rowVersion, date: day, ...clean, finishedAt: finishedAt ? platformDateTime(finishedAt) : '', snapshot: finishedAt && snapshot ? snapshot : '' }
 }

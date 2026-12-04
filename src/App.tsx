@@ -11,6 +11,8 @@ import { AddRoom } from './pages/AddRoom.tsx'
 import { RoomRecord } from './pages/RoomRecord.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { Huddle } from './pages/Huddle.tsx'
+import { HuddleDay } from './pages/HuddleDay.tsx'
+import { HuddlePast } from './pages/HuddlePast.tsx'
 import { PastEntries, PastEntriesHome } from './pages/PastEntries.tsx'
 import { useBranding } from './lib/brandingStore.ts'
 import { Providers } from './pages/Providers.tsx'
@@ -318,6 +320,8 @@ export function App() {
           <Route path="/residents/:id" component={ResidentRecord} />
           <Route path="/settings" component={Settings} />
           <Route path="/huddle" component={Huddle} />
+          <Route path="/huddle/past" component={HuddlePast} />
+          <Route path="/huddle/day/:date" component={HuddleDay} />
           <Route path="/history" component={PastEntriesHome} />
           <Route path="/history/:source" component={PastEntries} />
           <Route path="/rooms" component={Rooms} />

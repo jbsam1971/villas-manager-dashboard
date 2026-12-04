@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
-import { EntryPanel } from '../components/EntryPanel.tsx'
-import { sourceByKey } from '../lib/entries/sources.ts'
 import type { ComponentChildren } from 'preact'
+import { HuddleRecord, HuddleSection } from '../components/HuddleRecord.tsx'
 import {
   ABOUT_CHOICES,
   addActionItem,
@@ -18,7 +17,6 @@ import {
   logForDay,
   medPassSummary,
   raisedToday,
-  recentLogs,
   saveHuddleNotes,
   setItemDone,
   shortDay,
@@ -28,6 +26,7 @@ import {
   validateNotes,
 } from '../lib/huddle.ts'
 import type { ActionItem, HuddleLog, HuddleNotes, ItemErrors, MedPassSummary, NewItem, NotesErrors } from '../lib/huddle.ts'
+import { buildSnapshot, dayItems, snapshotText } from '../lib/huddleRecord.ts'
 import { fetchMarEntries } from '../lib/reports/marReportData.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
@@ -62,21 +61,6 @@ function useLoad<T>(load: () => Promise<T>): Load<T> {
     }
   }, [])
   return state
-}
-
-function Section({ n, title, note, children }: { n: number; title: string; note?: string; children: ComponentChildren }) {
-  return (
-    <section class="staff-panel hd-section" aria-label={title}>
-      <div class="staff-panel-head">
-        <h2>
-          <span class="hd-step">{n}</span>
-          {title}
-        </h2>
-        {note && <span class="staff-count">{note}</span>}
-      </div>
-      {children}
-    </section>
-  )
 }
 
 function Problem({ state, what }: { state: { message: string; code?: string }; what: string }) {
@@ -214,7 +198,18 @@ function MedPass({ state, day }: { state: Load<MedPassSummary>; day: string }) {
   )
 }
 
-/** The Morning Huddle: the same agenda every day, live numbers on screen, action items that carry over until they are done. */
+function Field({ label, error, wide, children }: { label: string; error?: string; wide?: boolean; children: ComponentChildren }) {
+  return (
+    <label class={`add-field${wide ? ' hd-wide' : ''}`}>
+      <span class="staff-lbl">{label}</span>
+      {children}
+      {error && <span class="add-error">{error}</span>}
+    </label>
+  )
+}
+
+/** The Morning Huddle: one page, the same agenda every day, live numbers on screen, action items that carry over until they are done.
+ *  "Finish huddle" locks the day's record and saves a copy of the numbers on screen, so it can be read in full later. */
 export function Huddle() {
   const today = useMemo(() => toIso(new Date()), [])
   const yesterday = dayBefore(today)
@@ -263,11 +258,13 @@ export function Huddle() {
 
   // ---- the day's notes
   const todays = logForDay(logs, today)
+  const finished = !!todays?.finishedAt
   const [notes, setNotes] = useState<HuddleNotes>(BLANK_NOTES)
   const [notesLoaded, setNotesLoaded] = useState(false)
   const [notesErrors, setNotesErrors] = useState<NotesErrors>({})
   const [notesBusy, setNotesBusy] = useState(false)
   const [notesMsg, setNotesMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [confirming, setConfirming] = useState(false)
   useEffect(() => {
     if (saved.status !== 'ready' || notesLoaded) return
     const l = logForDay(saved.value.logs, today)
@@ -277,21 +274,57 @@ export function Huddle() {
   const setN = <K extends keyof HuddleNotes>(k: K, v: string) => {
     setNotes((n) => ({ ...n, [k]: v }))
     setNotesMsg(null)
+    setConfirming(false)
   }
-  const saveNotes = async (finish: boolean) => {
+
+  const counts = useMemo(() => countItems(items, today), [items, today])
+  const carry = useMemo(() => carriedOver(items, today), [items, today])
+  const fresh = useMemo(() => sortItems(raisedToday(items, today), today), [items, today])
+
+  const counted = rooms.status === 'ready' ? rooms.value.filter((r) => r.countsInCensus) : []
+  const occupiedUnits = counted.filter((r) => r.residentTopIds.length > 0).length
+  const openBeds = counted.reduce((s, r) => s + (r.openBeds ?? 0), 0)
+  const outOfCount = rooms.status === 'ready' ? rooms.value.filter((r) => !r.countsInCensus) : []
+  const backSoon = outOfCount.filter((r) => r.outOfCountExpectedBack && r.outOfCountExpectedBack <= today)
+
+  /** A copy of what is on screen, kept with the huddle. A part that never loaded is saved as "not saved", never guessed. */
+  const takeSnapshot = () =>
+    buildSnapshot({
+      carried: saved.status === 'ready' ? carry.map((a) => ({ item: a.item, owner: a.owner, due: a.due, raised: a.raised })) : null,
+      meds:
+        meds.status === 'ready'
+          ? { day: yesterday, doses: meds.value.doses, given: meds.value.given, followUp: meds.value.problems.length, groups: groupProblems(meds.value.problems).map((g) => ({ resident: g.resident, room: g.room ?? '', what: g.what, count: g.count, medications: g.medications })) }
+          : null,
+      watch: watch.status === 'ready' ? watch.value.map((r) => ({ name: r.name, room: r.room, signals: r.signals })) : null,
+      staffing:
+        staffing.status === 'ready'
+          ? { shifts: staffing.value.shifts.map((s) => ({ shift: s.shift, time: s.time, scheduled: s.scheduled, required: s.required, status: s.status })), callOffs: staffing.value.callOffsToday, certsExpiring: staffing.value.certsExpiringIn30Days }
+          : null,
+      census:
+        rooms.status === 'ready'
+          ? { occupied: occupiedUnits, counted: counted.length, openBeds, offline: outOfCount.map((r) => ({ room: r.roomName, reason: r.outOfCountReason ?? '', expectedBack: r.outOfCountExpectedBack ?? '' })) }
+          : null,
+    })
+
+  const save = async (finish: boolean) => {
     const found = validateNotes(notes)
     setNotesErrors(found)
-    if (Object.keys(found).length > 0) return
+    if (Object.keys(found).length > 0) {
+      setConfirming(false)
+      return
+    }
     setNotesBusy(true)
     setNotesMsg(null)
     try {
-      const log = await saveHuddleNotes(todays, today, notes, finish ? new Date() : undefined)
+      const log = await saveHuddleNotes(todays, today, notes, finish ? new Date() : undefined, finish ? snapshotText(takeSnapshot()) : undefined)
       setLogs((all) => [...all.filter((l) => l.id !== log.id), log])
-      setNotesMsg({ ok: true, text: finish ? 'Huddle finished and saved.' : 'Notes saved.' })
+      setNotesMsg({ ok: true, text: finish ? 'Huddle finished and saved.' : 'Draft saved.' })
+      setConfirming(false)
       if (finish) setTimer((t) => ({ ...t, running: false }))
     } catch (err) {
       const changed = err instanceof GqlError && err.code === 'CONCURRENT_MODIFICATION'
       setNotesMsg({ ok: false, text: changed ? 'Someone else saved today’s notes a moment ago. Reload the page to see them, then add yours.' : `Could not save: ${err instanceof Error ? err.message : String(err)}` })
+      setConfirming(false)
     } finally {
       setNotesBusy(false)
     }
@@ -305,19 +338,9 @@ export function Huddle() {
     return () => window.clearInterval(id)
   }, [timer.running])
   const startClock = () => setTimer({ running: true, startedAt: Date.now() - timer.seconds * 1000, seconds: timer.seconds })
-
-  const counts = useMemo(() => countItems(items, today), [items, today])
-  const carry = useMemo(() => carriedOver(items, today), [items, today])
-  const fresh = useMemo(() => sortItems(raisedToday(items, today), today), [items, today])
-  const earlier = useMemo(() => recentLogs(logs, today), [logs, today])
-
-  const counted = rooms.status === 'ready' ? rooms.value.filter((r) => r.countsInCensus) : []
-  const occupiedUnits = counted.filter((r) => r.residentTopIds.length > 0).length
-  const openBeds = counted.reduce((s, r) => s + (r.openBeds ?? 0), 0)
-  const outOfCount = rooms.status === 'ready' ? rooms.value.filter((r) => !r.countsInCensus) : []
-  const backSoon = outOfCount.filter((r) => r.outOfCountExpectedBack && r.outOfCountExpectedBack <= today)
-
   const clockClass = timer.seconds > TARGET_SECONDS ? 'hd-clock hd-clock-over' : 'hd-clock'
+
+  const ready = saved.status === 'ready'
 
   return (
     <div class="staff-page hd-page">
@@ -327,232 +350,257 @@ export function Huddle() {
           <h1>{todayLabel}</h1>
         </div>
         <div class="hd-head-actions hd-noprint">
-          <span class={clockClass} aria-live="off" title="The huddle should take about ten minutes">
-            {clock(timer.seconds)} <span class="hd-clock-of">of 10:00</span>
-          </span>
-          {timer.running ? (
-            <button type="button" class="staff-button" onClick={() => setTimer((t) => ({ ...t, running: false }))}>
-              Pause clock
-            </button>
-          ) : (
-            <button type="button" class="staff-button staff-button-primary" onClick={startClock}>
-              {timer.seconds > 0 ? 'Resume clock' : 'Start the clock'}
-            </button>
+          {!finished && (
+            <>
+              <span class={clockClass} aria-live="off" title="The huddle should take about ten minutes">
+                {clock(timer.seconds)} <span class="hd-clock-of">of 10:00</span>
+              </span>
+              {timer.running ? (
+                <button type="button" class="staff-button" onClick={() => setTimer((t) => ({ ...t, running: false }))}>
+                  Pause clock
+                </button>
+              ) : (
+                <button type="button" class="staff-button staff-button-primary" onClick={startClock}>
+                  {timer.seconds > 0 ? 'Resume clock' : 'Start the clock'}
+                </button>
+              )}
+            </>
           )}
           <button type="button" class="staff-button" onClick={() => window.print()}>
-            Print huddle sheet
+            {finished ? 'Print this huddle' : 'Print huddle sheet'}
           </button>
+          <Link class="staff-button" href="/huddle/past">
+            Past huddles
+          </Link>
         </div>
       </header>
 
       {saved.status === 'error' && <Problem state={saved} what="the huddle's action items" />}
 
-      <div class="hd-strip" aria-label="Open action items">
-        <div class="hd-strip-cell">
-          <span class="hd-strip-value">{counts.open}</span>
-          <span class="staff-muted">open action items</span>
-        </div>
-        <div class={`hd-strip-cell${counts.overdue > 0 ? ' hd-strip-bad' : ''}`}>
-          <span class="hd-strip-value">{counts.overdue}</span>
-          <span class="staff-muted">overdue</span>
-        </div>
-        <div class="hd-strip-cell">
-          <span class="hd-strip-value">{counts.dueToday}</span>
-          <span class="staff-muted">due today</span>
-        </div>
-        <div class="hd-strip-cell">
-          <span class="hd-strip-value">{counts.closedThisWeek}</span>
-          <span class="staff-muted">closed this week</span>
-        </div>
-      </div>
+      {finished && todays ? (
+        <>
+          <p class="hd-finished-note hd-noprint" role="status">
+            Today’s huddle is finished and saved. It can no longer be changed.
+          </p>
+          <HuddleRecord log={todays} items={dayItems(items, today)} today={today} />
+          <section class="staff-panel hd-section hd-noprint" aria-label="Action items still open">
+            <div class="staff-panel-head">
+              <h2>Action items still open</h2>
+              <span class="staff-count">Tick one when it is done</span>
+            </div>
+            {items.filter((a) => !a.done).length === 0 ? (
+              <p class="staff-muted">Every action item is done.</p>
+            ) : (
+              <ul class="hd-items">
+                {sortItems(
+                  items.filter((a) => !a.done),
+                  today,
+                ).map((a) => (
+                  <ItemRow key={a.id} a={a} today={today} busy={busyId === a.id} onToggle={toggle} />
+                ))}
+              </ul>
+            )}
+            {itemProblem && <p class="staff-error">{itemProblem}</p>}
+          </section>
+        </>
+      ) : (
+        <>
+          <section class="staff-panel hd-section" aria-label="Who is here">
+            <div class="staff-panel-head">
+              <h2>Who is here</h2>
+              <span class="staff-count">Saved when you save or finish</span>
+            </div>
+            <div class="hd-form">
+              <Field label="Led by" error={notesErrors.ledBy}>
+                <input type="text" value={notes.ledBy} maxLength={70} onInput={(e) => setN('ledBy', (e.target as HTMLInputElement).value)} />
+              </Field>
+              <Field label="Who attended" error={notesErrors.attendees} wide>
+                <textarea rows={2} value={notes.attendees} placeholder="Names or departments: nursing, dietary, housekeeping, activities, maintenance…" onInput={(e) => setN('attendees', (e.target as HTMLTextAreaElement).value)} />
+              </Field>
+            </div>
+          </section>
 
-      <Section n={1} title="Close the loop on earlier items" note="Start here: what was promised at the last huddle?">
-        {saved.status === 'loading' ? (
-          <p class="staff-muted">Loading action items…</p>
-        ) : carry.length === 0 ? (
-          <p class="staff-muted">Nothing is carried over. Every earlier action item is done.</p>
-        ) : (
-          <ul class="hd-items">
-            {carry.map((a) => (
-              <ItemRow key={a.id} a={a} today={today} busy={busyId === a.id} onToggle={toggle} />
-            ))}
-          </ul>
-        )}
-        {itemProblem && <p class="staff-error">{itemProblem}</p>}
-      </Section>
-
-      <Section n={2} title="The last 24 hours" note={`Since yesterday, ${shortDay(yesterday)}`}>
-        <div class="hd-cols">
-          <div>
-            <h3>Medication pass, yesterday</h3>
-            <MedPass state={meds} day={yesterday} />
+          <div class="hd-strip" aria-label="Open action items">
+            <div class="hd-strip-cell">
+              <span class="hd-strip-value">{counts.open}</span>
+              <span class="staff-muted">open action items</span>
+            </div>
+            <div class={`hd-strip-cell${counts.overdue > 0 ? ' hd-strip-bad' : ''}`}>
+              <span class="hd-strip-value">{counts.overdue}</span>
+              <span class="staff-muted">overdue</span>
+            </div>
+            <div class="hd-strip-cell">
+              <span class="hd-strip-value">{counts.dueToday}</span>
+              <span class="staff-muted">due today</span>
+            </div>
+            <div class="hd-strip-cell">
+              <span class="hd-strip-value">{counts.closedThisWeek}</span>
+              <span class="staff-muted">closed this week</span>
+            </div>
           </div>
-          <div>
-            <h3>Residents to watch</h3>
-            {watch.status === 'loading' && <p class="staff-muted">Loading…</p>}
-            {watch.status === 'error' && <Problem state={watch} what="residents to watch" />}
-            {watch.status === 'ready' &&
-              (watch.value.length === 0 ? (
-                <p class="staff-muted">No resident has an active warning.</p>
-              ) : (
-                <ul class="hd-list">
-                  {watch.value.slice(0, 10).map((r) => (
-                    <li key={r.residentTopId}>
-                      <Link href={`/residents/${encodeURIComponent(r.residentTopId)}`}>{r.name}</Link> · room {r.room}
-                      <span class="staff-muted"> · {r.signals.slice(0, 2).join('; ')}</span>
-                    </li>
+
+          <HuddleSection n={1} title="Close the loop on earlier items" note="Start here: what was promised at the last huddle?">
+            {saved.status === 'loading' ? (
+              <p class="staff-muted">Loading action items…</p>
+            ) : carry.length === 0 ? (
+              <p class="staff-muted">Nothing is carried over. Every earlier action item is done.</p>
+            ) : (
+              <ul class="hd-items">
+                {carry.map((a) => (
+                  <ItemRow key={a.id} a={a} today={today} busy={busyId === a.id} onToggle={toggle} />
+                ))}
+              </ul>
+            )}
+            {itemProblem && <p class="staff-error">{itemProblem}</p>}
+          </HuddleSection>
+
+          <HuddleSection n={2} title="The last 24 hours" note={`Since yesterday, ${shortDay(yesterday)}`}>
+            <div class="hd-cols">
+              <div>
+                <h3>Medication pass, yesterday</h3>
+                <MedPass state={meds} day={yesterday} />
+              </div>
+              <div>
+                <h3>Residents to watch</h3>
+                {watch.status === 'loading' && <p class="staff-muted">Loading…</p>}
+                {watch.status === 'error' && <Problem state={watch} what="residents to watch" />}
+                {watch.status === 'ready' &&
+                  (watch.value.length === 0 ? (
+                    <p class="staff-muted">No resident has an active warning.</p>
+                  ) : (
+                    <ul class="hd-list">
+                      {watch.value.slice(0, 10).map((r) => (
+                        <li key={r.residentTopId}>
+                          <Link href={`/residents/${encodeURIComponent(r.residentTopId)}`}>{r.name}</Link> · room {r.room}
+                          <span class="staff-muted"> · {r.signals.slice(0, 2).join('; ')}</span>
+                        </li>
+                      ))}
+                      {watch.value.length > 10 && <li class="staff-muted">and {watch.value.length - 10} more on the Today page.</li>}
+                    </ul>
                   ))}
-                  {watch.value.length > 10 && <li class="staff-muted">and {watch.value.length - 10} more on the Today page.</li>}
-                </ul>
-              ))}
-          </div>
-        </div>
-        <p class="staff-muted hd-note">
-          Falls, incidents and hospital transfers are not connected to this page yet. Ask the room: did anything happen overnight? Add an action item below for anything that needs follow-up.
-        </p>
-      </Section>
-
-      <Section n={3} title="Today" note={`${shortDay(today)}`}>
-        <div class="hd-cols">
-          <div>
-            <h3>Staffing by shift</h3>
-            {staffing.status === 'loading' && <p class="staff-muted">Loading the schedule…</p>}
-            {staffing.status === 'error' && <Problem state={staffing} what="today’s staffing" />}
-            {staffing.status === 'ready' && (
-              <div>
-                {staffing.value.shifts.length === 0 ? (
-                  <p class="staff-muted">No shifts are set up for today.</p>
-                ) : (
-                  <ul class="hd-list">
-                    {staffing.value.shifts.map((s) => (
-                      <li key={s.shift}>
-                        <strong>{s.shift}</strong> {s.time && <span class="staff-muted">({s.time})</span>} · {s.scheduled} of {s.required}{' '}
-                        <span class={`staff-chip ${s.tone === 'ok' ? 'staff-chip-ok' : 'staff-chip-high'}`}>{s.status}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p class="staff-muted">
-                  {staffing.value.callOffsToday} {staffing.value.callOffsToday === 1 ? 'call-off' : 'call-offs'} today · {staffing.value.certsExpiringIn30Days} {staffing.value.certsExpiringIn30Days === 1 ? 'credential expires' : 'credentials expire'} within 30 days ·{' '}
-                  <Link href="/schedule">Open the schedule</Link>
-                </p>
               </div>
-            )}
-          </div>
-          <div>
-            <h3>Census and rooms</h3>
-            {rooms.status === 'loading' && <p class="staff-muted">Loading rooms…</p>}
-            {rooms.status === 'error' && <Problem state={rooms} what="rooms" />}
-            {rooms.status === 'ready' && (
+            </div>
+            <p class="staff-muted hd-note">
+              Falls, incidents and hospital transfers are not connected to this page yet. Ask the room: did anything happen overnight? Add an action item below for anything that needs follow-up.
+            </p>
+          </HuddleSection>
+
+          <HuddleSection n={3} title="Today" note={`${shortDay(today)}`}>
+            <div class="hd-cols">
               <div>
-                <p>
-                  <strong>{occupiedUnits}</strong> of <strong>{counted.length}</strong> units occupied · <strong>{openBeds}</strong> open {openBeds === 1 ? 'bed' : 'beds'}
-                </p>
-                {outOfCount.length === 0 ? (
-                  <p class="staff-muted">Every room is counted.</p>
-                ) : (
-                  <ul class="hd-list">
-                    {outOfCount.map((r) => (
-                      <li key={r.id}>
-                        Room {r.roomName} is out of the count{r.outOfCountReason ? `: ${r.outOfCountReason}` : ''}
-                        {r.outOfCountExpectedBack ? ` · back ${shortDay(r.outOfCountExpectedBack)}` : ''}
-                        {backSoon.includes(r) && <span class="staff-chip staff-chip-warn hd-gap">expected back</span>}
-                      </li>
-                    ))}
-                  </ul>
+                <h3>Staffing by shift</h3>
+                {staffing.status === 'loading' && <p class="staff-muted">Loading the schedule…</p>}
+                {staffing.status === 'error' && <Problem state={staffing} what="today’s staffing" />}
+                {staffing.status === 'ready' && (
+                  <div>
+                    {staffing.value.shifts.length === 0 ? (
+                      <p class="staff-muted">No shifts are set up for today.</p>
+                    ) : (
+                      <ul class="hd-list">
+                        {staffing.value.shifts.map((s) => (
+                          <li key={s.shift}>
+                            <strong>{s.shift}</strong> {s.time && <span class="staff-muted">({s.time})</span>} · {s.scheduled} of {s.required}{' '}
+                            <span class={`staff-chip ${s.tone === 'ok' ? 'staff-chip-ok' : 'staff-chip-high'}`}>{s.status}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p class="staff-muted">
+                      {staffing.value.callOffsToday} {staffing.value.callOffsToday === 1 ? 'call-off' : 'call-offs'} today · {staffing.value.certsExpiringIn30Days} {staffing.value.certsExpiringIn30Days === 1 ? 'credential expires' : 'credentials expire'} within 30 days ·{' '}
+                      <Link href="/schedule">Open the schedule</Link>
+                    </p>
+                  </div>
                 )}
-                <p class="staff-muted">
-                  <Link href="/rooms">Open Rooms</Link>
-                </p>
               </div>
+              <div>
+                <h3>Census and rooms</h3>
+                {rooms.status === 'loading' && <p class="staff-muted">Loading rooms…</p>}
+                {rooms.status === 'error' && <Problem state={rooms} what="rooms" />}
+                {rooms.status === 'ready' && (
+                  <div>
+                    <p>
+                      <strong>{occupiedUnits}</strong> of <strong>{counted.length}</strong> units occupied · <strong>{openBeds}</strong> open {openBeds === 1 ? 'bed' : 'beds'}
+                    </p>
+                    {outOfCount.length === 0 ? (
+                      <p class="staff-muted">Every room is counted.</p>
+                    ) : (
+                      <ul class="hd-list">
+                        {outOfCount.map((r) => (
+                          <li key={r.id}>
+                            Room {r.roomName} is out of the count{r.outOfCountReason ? `: ${r.outOfCountReason}` : ''}
+                            {r.outOfCountExpectedBack ? ` · back ${shortDay(r.outOfCountExpectedBack)}` : ''}
+                            {backSoon.includes(r) && <span class="staff-chip staff-chip-warn hd-gap">expected back</span>}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <p class="staff-muted">
+                      <Link href="/rooms">Open Rooms</Link>
+                    </p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </HuddleSection>
+
+          <HuddleSection n={4} title="Staff input and announcements" note="Anything the team wants everyone to hear">
+            <div class="hd-form">
+              <Field label="Staff input and announcements" error={notesErrors.staffInput} wide>
+                <textarea rows={4} value={notes.staffInput} placeholder="Birthdays, outings, family visits, supply needs, shout-outs…" onInput={(e) => setN('staffInput', (e.target as HTMLTextAreaElement).value)} />
+              </Field>
+            </div>
+          </HuddleSection>
+
+          <HuddleSection n={5} title="New action items from today" note="Every item needs an owner and a due date">
+            {fresh.length > 0 && (
+              <ul class="hd-items">
+                {fresh.map((a) => (
+                  <ItemRow key={a.id} a={a} today={today} busy={busyId === a.id} onToggle={toggle} />
+                ))}
+              </ul>
             )}
-          </div>
-        </div>
-      </Section>
+            {ready ? (
+              <div class="hd-noprint">
+                <ItemForm today={today} onAdd={add} />
+              </div>
+            ) : (
+              saved.status === 'loading' && <p class="staff-muted">Loading…</p>
+            )}
+          </HuddleSection>
 
-      <Section n={4} title="Staff input and announcements" note="Anything the team wants everyone to hear">
-        <div class="hd-form">
-          <label class="add-field">
-            <span class="staff-lbl">Led by</span>
-            <input type="text" value={notes.ledBy} maxLength={70} onInput={(e) => setN('ledBy', (e.target as HTMLInputElement).value)} />
-            {notesErrors.ledBy && <span class="add-error">{notesErrors.ledBy}</span>}
-          </label>
-          <label class="add-field hd-wide">
-            <span class="staff-lbl">Who attended</span>
-            <textarea rows={2} value={notes.attendees} placeholder="Names or departments: nursing, dietary, housekeeping, activities, maintenance…" onInput={(e) => setN('attendees', (e.target as HTMLTextAreaElement).value)} />
-            {notesErrors.attendees && <span class="add-error">{notesErrors.attendees}</span>}
-          </label>
-          <label class="add-field hd-wide">
-            <span class="staff-lbl">Staff input and announcements</span>
-            <textarea rows={4} value={notes.staffInput} placeholder="Birthdays, outings, family visits, supply needs, shout-outs…" onInput={(e) => setN('staffInput', (e.target as HTMLTextAreaElement).value)} />
-            {notesErrors.staffInput && <span class="add-error">{notesErrors.staffInput}</span>}
-          </label>
-        </div>
-      </Section>
-
-      <Section n={5} title="New action items from today" note="Every item needs an owner and a due date">
-        {fresh.length > 0 && (
-          <ul class="hd-items">
-            {fresh.map((a) => (
-              <ItemRow key={a.id} a={a} today={today} busy={busyId === a.id} onToggle={toggle} />
-            ))}
-          </ul>
-        )}
-        {saved.status === 'ready' ? (
-          <div class="hd-noprint">
-            <ItemForm today={today} onAdd={add} />
-          </div>
-        ) : (
-          saved.status === 'loading' && <p class="staff-muted">Loading…</p>
-        )}
-      </Section>
-
-      <Section n={6} title="Notes and wrap-up" note="Saved with today’s date">
-        <div class="hd-form">
-          <label class="add-field hd-wide">
-            <span class="staff-lbl">Huddle notes</span>
-            <textarea rows={5} value={notes.notes} onInput={(e) => setN('notes', (e.target as HTMLTextAreaElement).value)} />
-            {notesErrors.notes && <span class="add-error">{notesErrors.notes}</span>}
-          </label>
-          <div class="hd-wide hd-noprint hd-actions">
-            <button type="button" class="staff-button" disabled={notesBusy || saved.status !== 'ready'} onClick={() => void saveNotes(false)}>
-              {notesBusy ? 'Saving…' : 'Save notes'}
-            </button>
-            <button type="button" class="staff-button staff-button-primary" disabled={notesBusy || saved.status !== 'ready'} onClick={() => void saveNotes(true)}>
-              Finish huddle
-            </button>
-            {todays?.finishedAt && <span class="staff-chip staff-chip-ok">Finished {todays.finishedAt.replace(/^\S+\s/, '')}</span>}
-            {notesMsg && <span class={notesMsg.ok ? 'hd-msg-ok' : 'staff-error'}>{notesMsg.ok ? '✓ ' : ''}{notesMsg.text}</span>}
-          </div>
-        </div>
-      </Section>
-
-      {earlier.length > 0 && (
-        <section class="staff-panel hd-section hd-noprint" aria-label="Recent huddles">
-          <div class="staff-panel-head">
-            <h2>Recent huddles</h2>
-            <Link href="/reports/community/huddle-log">Huddle log report</Link>
-          </div>
-          <ul class="hd-list">
-            {earlier.map((l) => (
-              <li key={l.id}>
-                <strong>{shortDay(l.date)}</strong>
-                {l.ledBy ? ` · led by ${l.ledBy}` : ''}
-                <span class="staff-muted"> · {l.notes ? (l.notes.length > 120 ? `${l.notes.slice(0, 117)}…` : l.notes) : 'no notes'}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+          <HuddleSection n={6} title="Notes and wrap-up" note="Saved with today’s date">
+            <div class="hd-form">
+              <Field label="Huddle notes" error={notesErrors.notes} wide>
+                <textarea rows={5} value={notes.notes} onInput={(e) => setN('notes', (e.target as HTMLTextAreaElement).value)} />
+              </Field>
+              <div class="hd-wide hd-noprint hd-actions">
+                <button type="button" class="staff-button" disabled={notesBusy || !ready} onClick={() => void save(false)}>
+                  {notesBusy && !confirming ? 'Saving…' : 'Save draft'}
+                </button>
+                <button type="button" class="staff-button staff-button-primary" disabled={notesBusy || !ready || confirming} onClick={() => setConfirming(true)}>
+                  Finish huddle
+                </button>
+                {notesMsg && <span class={notesMsg.ok ? 'hd-msg-ok' : 'staff-error'}>{notesMsg.ok ? '✓ ' : ''}{notesMsg.text}</span>}
+              </div>
+              {confirming && (
+                <div class="hd-wide hd-confirm hd-noprint" role="alertdialog" aria-label="Finish this huddle?">
+                  <p>
+                    <strong>Finish today’s huddle?</strong> Once finished, this huddle can’t be changed. The numbers on this page are saved with it, so you can read it in full later.
+                  </p>
+                  <div class="hd-actions">
+                    <button type="button" class="staff-button staff-button-primary" disabled={notesBusy} onClick={() => void save(true)}>
+                      {notesBusy ? 'Finishing…' : 'Yes, finish the huddle'}
+                    </button>
+                    <button type="button" class="staff-button" disabled={notesBusy} onClick={() => setConfirming(false)}>
+                      Keep working
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </HuddleSection>
+        </>
       )}
-
-      <div class="hd-noprint">
-        <EntryPanel source={sourceByKey('huddle-notes')!} title="Past huddles" />
-        <EntryPanel source={sourceByKey('huddle-actions')!} title="Past action items" />
-      </div>
-
-      <p class="staff-muted hd-noprint hd-foot">
-        <Link href="/reports/community/huddle-log">Huddle log report</Link> · <Link href="/reports/community/huddle-actions">Action items report</Link>
-      </p>
     </div>
   )
 }
