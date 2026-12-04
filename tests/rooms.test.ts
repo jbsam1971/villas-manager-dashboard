@@ -20,6 +20,7 @@ import {
   ROOM_FIELD,
   validateBackInCount,
   validateBeds,
+  validateEffectiveDay,
   validateNewRoom,
   validateOutOfCount,
   validateRate,
@@ -137,6 +138,14 @@ test('a change-log row carries the room, the change type by option id, old and n
   assert.equal(v[LOG_FIELD.oldValue], '$4,000.00')
   const bare = logValues({ roomName: '201', roomEntryId: 'e1', kind: 'added', changedAt: 'x', effective: '', oldValue: '', newValue: 'y', note: '' })
   assert.ok(!(LOG_FIELD.effectiveDate in bare) && !(LOG_FIELD.note in bare))
+})
+
+test('a change’s effective day is a real date, today or earlier, never later (it applies the moment it is saved)', () => {
+  assert.equal(validateEffectiveDay('2026-12-04', '2026-12-04'), null)
+  assert.equal(validateEffectiveDay('2026-11-01', '2026-12-04'), null, 'a change typed in late')
+  assert.ok(validateEffectiveDay('2026-12-05', '2026-12-04'))
+  assert.ok(validateEffectiveDay('', '2026-12-04'))
+  assert.ok(validateEffectiveDay('2026-02-31', '2026-12-04'))
 })
 
 console.log(`\n${passed} passed`)

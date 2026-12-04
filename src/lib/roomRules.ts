@@ -209,6 +209,16 @@ export function validateOutOfCount(o: OutOfCount, room: Pick<RoomState, 'residen
   return e
 }
 
+/**
+ * The day a change took effect: a real date, today or earlier. A change applies the moment it is saved, so a later date would
+ * leave the history saying something has not happened yet while the room already shows it. Earlier is fine: it records a change
+ * that was made in real life before it was typed in.
+ */
+export function validateEffectiveDay(iso: string, today: string): string | null {
+  if (!isRealIso(iso)) return 'Choose the date the change took effect.'
+  return iso > today ? 'The change applies as soon as you save, so choose today or an earlier date.' : null
+}
+
 /** Putting a room back needs the date it started counting again. */
 export function validateBackInCount(date: string): string | null {
   return isRealIso(date) ? null : 'Choose the date the room started counting again.'
@@ -242,6 +252,8 @@ export interface LogEntry {
   oldValue: string
   newValue: string
   note: string
+  /** Who made the change (the signed-in person's name); the dashboard's own name when it is not known. */
+  changedBy?: string
 }
 
 /** The values for one Setup: Room Change Log row. */
@@ -253,7 +265,7 @@ export function logValues(e: LogEntry): Record<string, unknown> {
     [LOG_FIELD.changeType]: CHANGE_TYPE[e.kind].id,
     [LOG_FIELD.oldValue]: e.oldValue,
     [LOG_FIELD.newValue]: e.newValue,
-    [LOG_FIELD.changedBy]: LOG_CHANGED_BY,
+    [LOG_FIELD.changedBy]: e.changedBy?.trim() || LOG_CHANGED_BY,
   }
   const eff = isoToPlatformDate(e.effective)
   if (eff) v[LOG_FIELD.effectiveDate] = eff

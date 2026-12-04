@@ -26,6 +26,33 @@
   color: inherit;
 }
 
+.room-ranges h3 {
+  margin: 14px 0 6px;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.room-ranges h3:first-child {
+  margin-top: 0;
+}
+
+.room-range-row {
+  display: grid;
+  grid-template-columns: minmax(150px, 1fr) minmax(220px, 1.4fr) 1.2fr;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--ink-100);
+  font-size: 14px;
+}
+
+.room-range-warn {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: var(--db-status-warn-soft);
+  color: var(--db-status-warn-ink);
+}
+
 .room-history-row {
   display: grid;
   grid-template-columns: 150px 150px 1fr;
@@ -40,6 +67,7 @@
 }
 
 @media (max-width: 720px) {
+  .room-range-row,
   .room-history-row {
     grid-template-columns: 1fr;
   }

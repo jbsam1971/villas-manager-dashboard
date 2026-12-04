@@ -6,9 +6,12 @@ import { fetchRooms } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
 import { fetchRoomLog } from '../lib/roomHistory.ts'
 import type { RoomLogRow } from '../lib/roomHistory.ts'
-import { bedsText, isoToPlatformDate, MAX_BEDS, OUT_OF_COUNT_REASONS, parseRate, rateText, toIso, validateBackInCount, validateBeds, validateOutOfCount, validateRate } from '../lib/roomRules.ts'
+import { bedsText, isoToPlatformDate, MAX_BEDS, OUT_OF_COUNT_REASONS, parseRate, rateText, toIso, validateBackInCount, validateBeds, validateEffectiveDay, validateOutOfCount, validateRate } from '../lib/roomRules.ts'
 import type { OutOfCount } from '../lib/roomRules.ts'
 import { changeBeds, changeMarketRate, LogFailedError, putBackInCount, RoomChangedError, takeOutOfCount } from '../lib/roomWrite.ts'
+import { bedRanges, mismatch, outOfCountRanges, rangeDays, rateRanges } from '../lib/roomTimeline.ts'
+import type { Range } from '../lib/roomTimeline.ts'
+import { dateText } from '../lib/reports/format.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './staff.css'
@@ -16,6 +19,29 @@ import './rooms.css'
 
 type LoadState = { status: 'loading' } | { status: 'error'; message: string; code?: string } | { status: 'ready'; room: Room | null }
 type Action = 'rate' | 'beds' | 'out' | 'back' | null
+
+/** One stretch of days a value applied: "$4,200.00 a month", "Jul 1, 2026 to Oct 14, 2026", who set it. */
+function RangeList({ ranges, show, today }: { ranges: Array<Range<number | null>>; show: (v: number | null) => string; today: string }) {
+  return (
+    <div>
+      {[...ranges].reverse().map((r, i) => {
+        const days = rangeDays(r.from, r.to, today)
+        return (
+          <div key={i} class="room-range-row">
+            <span class="staff-name">{show(r.value)}</span>
+            <span>
+              {r.from ? dateText(r.from) : 'Before records began'} to {r.to ? dateText(r.to) : 'now'}
+              {days !== null && <span class="staff-sub"> · {days} {days === 1 ? 'day' : 'days'}</span>}
+            </span>
+            <span class="staff-sub">
+              {[r.changedBy, r.note].filter(Boolean).join(' · ')}
+            </span>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 const Dash = ({ value }: { value: string | null }) => <>{value && value.trim() !== '' ? value : '—'}</>
 
@@ -150,7 +176,8 @@ export function RoomRecord({ id }: { id?: string }) {
   const submitRate = (e: Event) => {
     e.preventDefault()
     const err = validateRate(rate)
-    if (err) return setFieldErrors({ rate: err })
+    const dayErr = validateEffectiveDay(effective, today)
+    if (err || dayErr) return setFieldErrors({ ...(err ? { rate: err } : {}), ...(dayErr ? { effective: dayErr } : {}) })
     const next = rate.trim() === '' ? null : parseRate(rate)
     if (next === room.marketRate) return setFieldErrors({ rate: 'That is already the market rate.' })
     setFieldErrors({})
@@ -160,7 +187,8 @@ export function RoomRecord({ id }: { id?: string }) {
   const submitBeds = (e: Event) => {
     e.preventDefault()
     const err = validateBeds(beds, room)
-    if (err) return setFieldErrors({ beds: err })
+    const dayErr = validateEffectiveDay(effective, today)
+    if (err || dayErr) return setFieldErrors({ ...(err ? { beds: err } : {}), ...(dayErr ? { effective: dayErr } : {}) })
     const next = Number(beds)
     if (next === room.numberOfBeds) return setFieldErrors({ beds: 'The room already has that many beds.' })
     setFieldErrors({})
@@ -171,6 +199,10 @@ export function RoomRecord({ id }: { id?: string }) {
     e.preventDefault()
     const o: OutOfCount = { reason, since, expectedBack: expected, note }
     const errs = validateOutOfCount(o, room)
+    if (!errs.since) {
+      const dayErr = validateEffectiveDay(since, today)
+      if (dayErr) errs.since = dayErr
+    }
     if (Object.keys(errs).length > 0) return setFieldErrors(errs as Record<string, string>)
     setFieldErrors({})
     void save(() => takeOutOfCount(room, o), 'The room is now out of the census and occupancy count.')
@@ -178,7 +210,7 @@ export function RoomRecord({ id }: { id?: string }) {
 
   const submitBack = (e: Event) => {
     e.preventDefault()
-    const err = validateBackInCount(effective)
+    const err = validateBackInCount(effective) ?? validateEffectiveDay(effective, today)
     if (err) return setFieldErrors({ effective: err })
     setFieldErrors({})
     void save(() => putBackInCount(room, effective, note), 'The room counts toward census and occupancy again.')
@@ -358,7 +390,42 @@ export function RoomRecord({ id }: { id?: string }) {
       <section class="staff-panel" aria-label="Room history">
         <div class="staff-panel-head">
           <h2>History</h2>
+          <Link href="/reports/community/room-rate-history">Market rate history for all rooms</Link>
         </div>
+        {history && history.length > 0 && (
+          <div class="room-ranges">
+            <h3>Market rate over time</h3>
+            <RangeList ranges={rateRanges(history)} show={(v) => (v === null ? 'No rate set' : `${rateText(v)} a month`)} today={today} />
+            {mismatch(rateRanges(history), room.marketRate) && (
+              <p class="staff-sub room-range-warn">
+                This room shows {rateText(room.marketRate)} now, but the last change recorded here set {rateText(mismatch(rateRanges(history), room.marketRate)!.last)}. It was probably changed in BlueStep itself, so that change is not in this history.
+              </p>
+            )}
+            {bedRanges(history).length > 0 && (
+              <>
+                <h3>Beds over time</h3>
+                <RangeList ranges={bedRanges(history)} show={(v) => bedsText(v)} today={today} />
+              </>
+            )}
+            {outOfCountRanges(history).length > 0 && (
+              <>
+                <h3>Time out of the census count</h3>
+                <div>
+                  {[...outOfCountRanges(history)].reverse().map((r, i) => (
+                    <div key={i} class="room-range-row">
+                      <span class="staff-name">{r.detail || 'Out of count'}</span>
+                      <span>
+                        {dateText(r.from)} to {r.to ? dateText(r.to) : 'now'}
+                      </span>
+                      <span class="staff-sub">{[r.changedBy, r.note].filter(Boolean).join(' · ')}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+            <h3>Every change</h3>
+          </div>
+        )}
         {historyProblem && <p class="staff-error">Could not load the history: {historyProblem}</p>}
         {!historyProblem && history === null && <p class="staff-muted">Loading history…</p>}
         {history && history.length === 0 && <p class="staff-muted">No changes recorded yet. Changes made on this page are listed here.</p>}

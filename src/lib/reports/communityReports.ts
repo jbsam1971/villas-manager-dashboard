@@ -1,5 +1,5 @@
 // Community Reports: Census & Occupancy, Occupancy & Revenue, Rent Roll, Revenue by Charge, Length of Stay, Move-ins by Month,
-// Huddle Action Items, Morning Huddle Log.
+// Huddle Action Items, Morning Huddle Log, Market Rate History, Room Change History.
 //
 // The reports a director and a business office reach for first: who is in which bed, what is being billed, how long people stay
 // and how move-ins are trending. Each has a pure builder (tested in tests/reports.test.ts) and a definition that reads the live data.
@@ -8,7 +8,10 @@ import { fetchResidentBillings } from '../billing.ts'
 import { buildActionItemReport, buildHuddleLogReport, fetchActionItems, fetchHuddleLogs } from '../huddle.ts'
 import type { ResidentBilling } from '../billing.ts'
 import { fetchResidentLists } from '../residentRecords.ts'
+import { fetchRoomLog } from '../roomHistory.ts'
+import { fetchRooms } from '../rooms.ts'
 import type { Room } from '../rooms.ts'
+import { buildRateHistoryReport, buildRoomChangesReport } from './roomHistoryReports.ts'
 import { CLASSIFICATIONS, isoToPlatformDate, toIso } from '../roomRules.ts'
 import { dateText } from './format.ts'
 import { ageOn, average, daysBetween, MONTHS, parseDay, stayText } from './reportLogic.ts'
@@ -418,5 +421,52 @@ export const COMMUNITY_REPORTS: GroupDef = {
         return buildHuddleLogReport(logs, items, { from: v.from || '', to: v.to || '' })
       },
     },
+    {
+      id: 'room-rate-history',
+      group: 'community',
+      title: 'Market Rate History',
+      blurb: 'What each room’s market rate was and for which dates: from, to, and how long it lasted.',
+      filters: [
+        { id: 'room', label: 'Room', kind: 'select', loadOptions: roomOptions, defaultValue: () => 'all' },
+        { id: 'from', label: 'From', kind: 'date', placeholder: 'Any date' },
+        { id: 'to', label: 'To', kind: 'date', placeholder: 'Any date' },
+      ],
+      run: async (v) => {
+        const [log, rooms] = await Promise.all([fetchRoomLog(), fetchRooms()])
+        return buildRateHistoryReport(log, rooms, { room: v.room || 'all', from: v.from || '', to: v.to || '' }, toIso(new Date()))
+      },
+    },
+    {
+      id: 'room-changes',
+      group: 'community',
+      title: 'Room Change History',
+      blurb: 'Every change made to a room: new rooms, market rate, beds, and time out of the census count, with who and when.',
+      filters: [
+        { id: 'room', label: 'Room', kind: 'select', loadOptions: roomOptions, defaultValue: () => 'all' },
+        {
+          id: 'type',
+          label: 'Change',
+          kind: 'select',
+          options: [
+            { value: 'all', label: 'All changes' },
+            { value: 'added', label: 'Room added' },
+            { value: 'rate', label: 'Market rate changed' },
+            { value: 'beds', label: 'Beds changed' },
+            { value: 'out', label: 'Taken out of count' },
+            { value: 'back', label: 'Put back in count' },
+          ],
+          defaultValue: () => 'all',
+        },
+        { id: 'from', label: 'Effective from', kind: 'date', placeholder: 'Any date' },
+        { id: 'to', label: 'Effective to', kind: 'date', placeholder: 'Any date' },
+      ],
+      run: async (v) => buildRoomChangesReport(await fetchRoomLog(), { room: v.room || 'all', type: v.type || 'all', from: v.from || '', to: v.to || '' }),
+    },
   ],
+}
+
+/** Every room, for a room filter. */
+async function roomOptions(): Promise<FilterOption[]> {
+  const rooms = await fetchRooms()
+  return [{ value: 'all', label: 'All rooms' }, ...rooms.sort((a, b) => a.roomName.localeCompare(b.roomName, undefined, { numeric: true })).map((r) => ({ value: r.id, label: r.roomName }))]
 }

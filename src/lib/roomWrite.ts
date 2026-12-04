@@ -4,6 +4,7 @@
 // then add a row to the Room Change Log. A row cannot be deleted from here, so if the log step fails after the room was saved the
 // error says so, and the change itself is still in place.
 
+import { currentUserName } from './currentUser.ts'
 import { GqlError } from './gql.ts'
 import { backInCountValues, bedsText, isoToPlatformDate, logValues, newRoomValues, outOfCountValues, parseRate, platformMoney, rateText, ROOM_FIELD, ROOM_LOG_FORM, ROOMS_FORM, toIso } from './roomRules.ts'
 import type { ChangeKind, NewRoom, OutOfCount } from './roomRules.ts'
@@ -31,7 +32,7 @@ async function saveRoom(room: Room, values: Record<string, unknown>): Promise<vo
 
 async function writeLog(args: { roomName: string; roomEntryId: string; kind: ChangeKind; effective: string; oldValue: string; newValue: string; note: string }): Promise<void> {
   try {
-    await createRow(ROOM_LOG_FORM, logValues({ ...args, changedAt: platformDateTime(new Date()) }))
+    await createRow(ROOM_LOG_FORM, logValues({ ...args, changedAt: platformDateTime(new Date()), changedBy: (await currentUserName()) ?? undefined }))
   } catch (e) {
     throw new LogFailedError(`The change was saved, but it could not be added to the room's change history: ${e instanceof Error ? e.message : String(e)}`)
   }

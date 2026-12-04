@@ -512,7 +512,9 @@ test('occupancy & revenue and the two morning huddle reports are registered in C
   assert.ok(findReport('community', 'occupancy-revenue'))
   assert.ok(findReport('community', 'huddle-actions'))
   assert.ok(findReport('community', 'huddle-log'))
-  assert.equal(REPORT_GROUPS.find((g) => g.id === 'community')!.reports.length, 8)
+  assert.ok(findReport('community', 'room-rate-history'))
+  assert.ok(findReport('community', 'room-changes'))
+  assert.equal(REPORT_GROUPS.find((g) => g.id === 'community')!.reports.length, 10)
 })
 
 test('revenue by charge: totals, residents billed, average and share, largest first', () => {
