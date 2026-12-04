@@ -1,0 +1,165 @@
+/* Executive Dashboard: room revenue panel. Uses the deepBLU tokens (src/styles/deepblu-tokens.css). */
+
+.rv-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.rv-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  background: var(--db-surface-raised);
+  border: 1px solid var(--db-border-subtle);
+  border-radius: var(--db-radius-panel);
+}
+
+.rv-card-main {
+  border-color: var(--db-status-info-border);
+  background: var(--db-status-info-soft);
+}
+
+.rv-label {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--db-text-secondary);
+}
+
+.rv-value {
+  font-family: var(--font-display);
+  font-size: 28px;
+  font-weight: 500;
+  color: var(--db-text-primary);
+  line-height: 1.15;
+}
+
+.rv-sub {
+  font-size: 13px;
+  color: var(--db-text-secondary);
+}
+
+.rv-bar {
+  display: flex;
+  height: 14px;
+  border-radius: var(--db-radius-pill);
+  overflow: hidden;
+  background: var(--ink-100);
+}
+
+.rv-seg {
+  display: block;
+  height: 100%;
+}
+
+.rv-seg-collected {
+  background: var(--blu-500);
+}
+.rv-seg-discount {
+  background: var(--db-status-warn);
+}
+.rv-seg-vacant {
+  background: var(--ink-300);
+}
+.rv-seg-unpriced {
+  background: repeating-linear-gradient(45deg, var(--ink-200), var(--ink-200) 4px, var(--ink-050) 4px, var(--ink-050) 8px);
+}
+
+.rv-legend {
+  margin: 0;
+  font-size: 13px;
+  color: var(--db-text-secondary);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.rv-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  margin-right: 5px;
+}
+
+.rv-warn {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--db-status-warn-ink);
+  background: var(--db-status-warn-soft);
+  border-radius: var(--db-radius-panel);
+}
+
+.rv-problem {
+  margin: 0;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: var(--db-status-error-ink);
+  background: var(--db-status-error-soft);
+  border: 1px solid var(--db-status-error-border);
+  border-radius: var(--db-radius-panel);
+}
+
+.rv-muted {
+  margin: 0;
+  font-size: 14px;
+  color: var(--db-text-secondary);
+}
+
+.rv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 16px;
+}
+
+.rv-panel {
+  padding: 16px;
+  gap: 10px;
+}
+
+.rv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.rv-table th,
+.rv-table td {
+  padding: 7px 8px;
+  text-align: right;
+  border-bottom: 1px solid var(--db-border-subtle);
+  white-space: nowrap;
+}
+
+.rv-table th:first-child,
+.rv-table td:first-child {
+  text-align: left;
+}
+
+.rv-table th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--db-text-secondary);
+}
+
+.rv-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rv-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--db-text-secondary);
+}
+
+@media print {
+  .rv-card,
+  .rv-panel {
+    break-inside: avoid;
+  }
+}

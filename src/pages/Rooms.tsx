@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { EntryPanel } from '../components/EntryPanel.tsx'
+import { fetchRateSets, groupByRoom, rateInEffect } from '../lib/roomRates.ts'
+import type { RateSet } from '../lib/roomRates.ts'
 import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import { takeFlash } from '../lib/flash.ts'
 import type { Room } from '../lib/rooms.ts'
 import { GqlError } from '../lib/gql.ts'
-import { bedsText, isoToPlatformDate, rateText } from '../lib/roomRules.ts'
+import { bedsText, isoToPlatformDate, rateText, toIso } from '../lib/roomRules.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './staff.css'
 import './rooms.css'
@@ -20,6 +22,8 @@ export function Rooms() {
   const [show, setShow] = useState('all')
   // A message left by the page that sent you here ("Room 201 was added"), shown once.
   const [notice] = useState(() => takeFlash())
+  // The rate actually charged per room (read after the rooms, so a problem here never hides the room list).
+  const [rateSets, setRateSets] = useState<RateSet[]>([])
 
   useEffect(() => {
     let cancelled = false
@@ -29,10 +33,15 @@ export function Rooms() {
         if (cancelled) return
         setState({ status: 'error', message: err instanceof Error ? err.message : String(err), code: err instanceof GqlError ? err.code : undefined })
       })
+    fetchRateSets()
+      .then((s) => !cancelled && setRateSets(s))
+      .catch(() => undefined)
     return () => {
       cancelled = true
     }
   }, [])
+  const chargedByRoom = useMemo(() => groupByRoom(rateSets), [rateSets])
+  const chargedNow = (id: string): number | null => rateInEffect(chargedByRoom.get(id) ?? [], toIso(new Date()))?.rate ?? null
 
   const rooms = state.status === 'ready' ? state.rooms : []
   const visible = useMemo(() => {
@@ -123,6 +132,7 @@ export function Rooms() {
               <span>Open</span>
               <span>Who is in it</span>
               <span>Market rate</span>
+              <span>Rate charged</span>
               <span>Counts?</span>
             </div>
             {visible.length === 0 && <p class="staff-muted">{rooms.length === 0 ? 'No rooms yet. Use Add New Room to add the first one.' : 'No rooms match.'}</p>}
@@ -134,6 +144,7 @@ export function Rooms() {
                 <span>{r.countsInCensus ? (r.openBeds ?? '—') : '—'}</span>
                 <span>{r.residentNames.length ? r.residentNames.join(', ') : <span class="staff-sub">Vacant</span>}</span>
                 <span>{r.marketRate !== null ? rateText(r.marketRate) : <span class="staff-sub">not set</span>}</span>
+                <span>{chargedNow(r.id) !== null ? rateText(chargedNow(r.id)!) : <span class="staff-sub">not set</span>}</span>
                 <span>
                   {r.countsInCensus ? (
                     <span class="staff-chip staff-chip-ok">Counts</span>

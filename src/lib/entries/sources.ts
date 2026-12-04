@@ -41,6 +41,8 @@ export const SOURCES: EntrySource[] = [
   // Rooms
   { key: 'room-changes', feature: 'Rooms', label: 'Room changes', about: 'Every change to a room: rate, beds, and taking it in or out of the count.', formId: fid('roomChangeLog'), dates: ['Effective Date', ENTERED], dateMeaning: 'Effective date', scope: 'community', write: 'none' },
 
+  { key: 'room-rates', feature: 'Rooms', label: 'Rate charged', about: 'The rate the community actually charges for each room, and when each rate starts.', formId: fid('roomRates'), dates: ['Effective Date', ENTERED], dateMeaning: 'Starts on', scope: 'community', write: 'edit' },
+
   // Residents
   { key: 'admissions', feature: 'Residents', label: 'Admissions', about: 'Admissions, transfers and discharges.', formId: fid('admissions'), dates: ['Date', ENTERED], dateMeaning: 'Admission date', scope: 'record', write: 'none' },
   { key: 'vitals', feature: 'Residents', label: 'Vital signs', about: 'Blood pressure, heart rate, temperature, weight and the rest.', formId: fid('vitalSigns'), dates: ['Date/Time Taken', 'Date', ENTERED], dateMeaning: 'Date taken', scope: 'record', write: 'full' },

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { Link, route } from 'preact-router'
 import { EntryPanel } from '../components/EntryPanel.tsx'
+import { RoomRateCharged } from '../components/RoomRateCharged.tsx'
 import { sourceByKey } from '../lib/entries/sources.ts'
 import { setFlash } from '../lib/flash.ts'
 import { fetchRooms } from '../lib/rooms.ts'
@@ -388,6 +389,8 @@ export function RoomRecord({ id }: { id?: string }) {
           </dl>
         </section>
       </div>
+
+      <RoomRateCharged room={room} today={today} />
 
       <section class="staff-panel" aria-label="Room history">
         <div class="staff-panel-head">

@@ -191,3 +191,26 @@ export function mismatch<V>(rs: Range<V>[], current: V): { last: V } | null {
   if (!last) return null
   return last.value === current ? null : { last: last.value }
 }
+
+/** One "from this day the value is X" row, for values kept as a list of dated settings (such as the rate charged). */
+export interface SetPoint<V> {
+  day: string
+  /** Breaks a tie between two rows on one day: the later one wins. */
+  order: number
+  value: V
+  changedBy: string
+  recorded: string
+  note: string
+}
+
+/** Dated settings as ranges, oldest first. Each lasts until the day before the next one starts; the last has no end. */
+export function rangesFromSets<V>(points: SetPoint<V>[]): Range<V>[] {
+  const sorted = [...points].sort((a, b) => a.day.localeCompare(b.day) || a.order - b.order)
+  const out: Range<V>[] = []
+  sorted.forEach((p, i) => {
+    const next = sorted[i + 1]
+    if (next && next.day === p.day) return
+    out.push({ value: p.value, from: p.day, to: next ? dayBefore(next.day) : null, changedBy: p.changedBy, recorded: p.recorded, note: p.note })
+  })
+  return out
+}

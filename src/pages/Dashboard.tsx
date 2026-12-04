@@ -28,6 +28,7 @@ import { computePeriod, fetchTimekeepingData, nowMinutes } from '../lib/timekeep
 import { onTheClock } from '../lib/timekeeping/punchrules.ts'
 import type { StaffingToday } from '../lib/scheduling/today.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { RevenuePanel } from '../components/RevenuePanel.tsx'
 import './Dashboard.css'
 
 // Most of this page is still the sample-data port of the reviewed Design
@@ -317,6 +318,8 @@ export function Dashboard() {
           ))}
         </div>
       </section>
+
+      <RevenuePanel />
 
       <div class="mh-row">
         <div class="mh-panel mh-panel--occupancy">
