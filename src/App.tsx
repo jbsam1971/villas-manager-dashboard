@@ -1,4 +1,6 @@
 import { useState } from 'preact/hooks'
+import { NavGroup } from './components/NavGroup.tsx'
+import { groupOfPath } from './lib/navGroup.ts'
 import { Router, Route, Link } from 'preact-router'
 import type { RouterOnChangeArgs } from 'preact-router'
 import { Dashboard } from './pages/Dashboard.tsx'
@@ -118,6 +120,8 @@ export function App() {
   // Active Residents covers the list and each person's record; Former Residents and Add New Resident are their own pages.
   // Active Providers covers the list and each provider's page; Former Providers and Add New Provider are their own pages.
   // Reports: each group link stays highlighted on its list page and on every report inside it.
+  // Which menu group the page you are on belongs to: that group starts open, the others tucked away.
+  const menuGroup = groupOfPath(path)
   const reportGroup = path.startsWith('/reports/') ? path.split('/')[2] ?? '' : ''
   const onFormerProviders = path === '/providers/former' || (path.startsWith('/providers/') && path.includes('from=former'))
   const onActiveProviders = !onFormerProviders && (path === '/providers' || (path.startsWith('/providers/') && path !== '/providers/new'))
@@ -162,89 +166,79 @@ export function App() {
                 <IconToday />
                 Today
               </Link>
-              <div class="db-nav-group">
-                <IconStaffing />
-                HR &amp; Staffing
-              </div>
-              <Link href="/staff" class={`db-nav-sublink${onActiveStaff ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Active Staff
-              </Link>
-              <Link href="/staff/new" class={`db-nav-sublink${path === '/staff/new' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Add New Staff
-              </Link>
-              <Link href="/staff/discharged" class={`db-nav-sublink${path === '/staff/discharged' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Discharged Staff
-              </Link>
-              <Link href="/schedule" class={`db-nav-sublink${path === '/schedule' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Staff schedule
-              </Link>
-              <Link href="/timecards" class={`db-nav-sublink${path === '/timecards' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Timecards
-              </Link>
-              <Link href="/payroll" class={`db-nav-sublink${path === '/payroll' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Payroll
-              </Link>
-              <div class="db-nav-group">
-                <IconResidents />
-                Residents
-              </div>
-              <Link href="/residents" class={`db-nav-sublink${onActiveResidents ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Active Residents
-              </Link>
-              <Link href="/residents/new" class={`db-nav-sublink${path === '/residents/new' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Add New Resident
-              </Link>
-              <Link href="/residents/former" class={`db-nav-sublink${onFormerResidents ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Former Residents
-              </Link>
-              <div class="db-nav-group">
-                <IconProviders />
-                Providers
-              </div>
-              <Link href="/providers" class={`db-nav-sublink${onActiveProviders ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Active Providers
-              </Link>
-              <Link href="/providers/new" class={`db-nav-sublink${path === '/providers/new' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Add New Provider
-              </Link>
-              <Link href="/providers/former" class={`db-nav-sublink${onFormerProviders ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                Former Providers
-              </Link>
-              <div class="db-nav-group">
-                <IconMedications />
-                Medications
-              </div>
-              <Link href="/mar" class={`db-nav-sublink${path === '/mar' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                MAR
-              </Link>
-              <div class="db-nav-group">
-                <IconReports />
-                Reports
-              </div>
-              {[
-                ['staff', 'Staff Reports'],
-                ['resident', 'Resident Reports'],
-                ['medication', 'Medication Reports'],
-                ['community', 'Community Reports'],
-              ].map(([slug, label]) => (
-                <Link key={slug} href={`/reports/${slug}`} class={`db-nav-sublink${reportGroup === slug ? ' active' : ''}`}>
+              <NavGroup icon={<IconStaffing />} label="HR & Staffing" active={menuGroup === 'staff'}>
+                <Link href="/staff" class={`db-nav-sublink${onActiveStaff ? ' active' : ''}`}>
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
-                  {label}
+                  Active Staff
                 </Link>
-              ))}
+                <Link href="/staff/new" class={`db-nav-sublink${path === '/staff/new' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Add New Staff
+                </Link>
+                <Link href="/staff/discharged" class={`db-nav-sublink${path === '/staff/discharged' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Discharged Staff
+                </Link>
+                <Link href="/schedule" class={`db-nav-sublink${path === '/schedule' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Staff schedule
+                </Link>
+                <Link href="/timecards" class={`db-nav-sublink${path === '/timecards' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Timecards
+                </Link>
+                <Link href="/payroll" class={`db-nav-sublink${path === '/payroll' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Payroll
+                </Link>
+              </NavGroup>
+              <NavGroup icon={<IconResidents />} label="Residents" active={menuGroup === 'residents'}>
+                <Link href="/residents" class={`db-nav-sublink${onActiveResidents ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Active Residents
+                </Link>
+                <Link href="/residents/new" class={`db-nav-sublink${path === '/residents/new' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Add New Resident
+                </Link>
+                <Link href="/residents/former" class={`db-nav-sublink${onFormerResidents ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Former Residents
+                </Link>
+              </NavGroup>
+              <NavGroup icon={<IconProviders />} label="Providers" active={menuGroup === 'providers'}>
+                <Link href="/providers" class={`db-nav-sublink${onActiveProviders ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Active Providers
+                </Link>
+                <Link href="/providers/new" class={`db-nav-sublink${path === '/providers/new' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Add New Provider
+                </Link>
+                <Link href="/providers/former" class={`db-nav-sublink${onFormerProviders ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Former Providers
+                </Link>
+              </NavGroup>
+              <NavGroup icon={<IconMedications />} label="Medications" active={menuGroup === 'medications'}>
+                <Link href="/mar" class={`db-nav-sublink${path === '/mar' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  MAR
+                </Link>
+              </NavGroup>
+              <NavGroup icon={<IconReports />} label="Reports" active={menuGroup === 'reports'}>
+                {[
+                  ['staff', 'Staff Reports'],
+                  ['resident', 'Resident Reports'],
+                  ['medication', 'Medication Reports'],
+                  ['community', 'Community Reports'],
+                ].map(([slug, label]) => (
+                  <Link key={slug} href={`/reports/${slug}`} class={`db-nav-sublink${reportGroup === slug ? ' active' : ''}`}>
+                    <span class="db-nav-sublink-dot" aria-hidden="true" />
+                    {label}
+                  </Link>
+                ))}
+              </NavGroup>
             </div>
           )}
 
