@@ -1,0 +1,46 @@
+/* Rooms list and room page — builds on staff.css. */
+.staff-cols-rooms {
+  grid-template-columns: minmax(110px, 0.9fr) minmax(130px, 1fr) 0.6fr 0.6fr minmax(160px, 1.6fr) 0.9fr 1.1fr;
+}
+
+.room-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.room-form {
+  display: grid;
+  gap: 12px;
+  max-width: 560px;
+  padding: 14px 0 4px;
+}
+
+.room-form textarea {
+  min-height: 70px;
+  padding: 8px 10px;
+  border: 1px solid var(--db-border-subtle);
+  border-radius: 4px;
+  font: inherit;
+  color: inherit;
+}
+
+.room-history-row {
+  display: grid;
+  grid-template-columns: 150px 150px 1fr;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--ink-100);
+  font-size: 14px;
+}
+
+.room-history-row:last-child {
+  border-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .room-history-row {
+    grid-template-columns: 1fr;
+  }
+}

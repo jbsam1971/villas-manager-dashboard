@@ -12,7 +12,7 @@ import type { ResidentFact } from '../src/lib/reports/residentReports.ts'
 import { buildCompletionReport, buildControlledReport, buildExceptionsReport as buildDoseExceptions, buildMedListReport, buildPrnReport, checkRange } from '../src/lib/reports/medicationReports.ts'
 import { controlledSchedule, doseStatus, isPrn, parseMarEntry } from '../src/lib/reports/marReportData.ts'
 import type { MarEntry } from '../src/lib/reports/marReportData.ts'
-import { buildCensusReport, buildLengthOfStayReport, buildMoveInsReport, buildRentRollReport, buildRevenueReport, occupiedBeds } from '../src/lib/reports/communityReports.ts'
+import { buildCensusReport, buildOccupancyRevenueReport, buildLengthOfStayReport, buildMoveInsReport, buildRentRollReport, buildRevenueReport, occupiedBeds } from '../src/lib/reports/communityReports.ts'
 import { REPORT_GROUPS, findReport } from '../src/lib/reports/registry.ts'
 
 // The app strips HTML from platform values with the browser's document; plain Node has none, so this stands in for it.
@@ -447,7 +447,7 @@ test('census: beds in use, open beds, physical occupancy, filters and the in-a-r
   assert.equal(occupiedBeds(rooms[0]), 1)
   assert.equal(occupiedBeds(rooms[3]), 1, 'with no open-bed count, the people listed are used')
   const r = buildCensusReport(rooms, { show: 'all' }, [{ name: 'Mary Sample', room: '103' }])
-  assert.deepEqual(r.summaries!.map((s) => s.value), ['60%', '2', '3', '4'])
+  assert.deepEqual(r.summaries!.map((s) => s.value), ['60%', '2', '3', '4', '—'])
   assert.deepEqual(r.rows.map((x) => x.cells[5]), ['Full', 'Open bed', 'Open bed', 'Full'], 'a room with no free bed is Full, not "Not available"')
   assert.equal(buildCensusReport(rooms, { show: 'open' }, []).rows.length, 2)
   assert.equal(buildCensusReport(rooms, { show: 'occupied' }, []).rows.length, 3)
@@ -465,6 +465,52 @@ test('rent roll: recurring, ancillary and total per resident in room order, with
   assert.equal(r.rows[1].tone, 'warn')
   assert.equal(r.rows[0].href, '/residents/ws-Ana')
   assert.equal(r.summaries![3].value, '$2,775')
+})
+
+test('census: a room taken out of the count is left out of every figure and named in the notes; rooms with no value still count; market rate adds up', () => {
+  const rooms = [
+    room({ roomName: '101', residentNames: ['A'], openBeds: 0, marketRate: 4000 }),
+    room({ roomName: '102', numberOfBeds: 2, openBeds: 2, countsInCensus: true, marketRate: 6000 }),
+    room({ roomName: '103', numberOfBeds: 2, openBeds: 2, countsInCensus: false, outOfCountReason: 'Renovation or repair', outOfCountSince: '2026-12-01', outOfCountExpectedBack: '2027-01-15' }),
+  ]
+  const r = buildCensusReport(rooms, { show: 'all' }, [])
+  assert.deepEqual(r.rows.map((x) => x.cells[0]), ['101', '102'])
+  assert.deepEqual(r.summaries!.map((s) => s.value), ['33.3%', '2', '1', '2', '$10,000', '1'])
+  assert.equal(r.summaries![5].sub, '2 beds out of the count')
+  assert.deepEqual(r.totals, ['Total', 3, 1, 2, null, null, 10000])
+  assert.match(r.notes!.join(' '), /Not counted: 103 \(Renovation or repair, since 12\/01\/2026, expected back 01\/15\/2027\)/)
+  const withPerson = buildCensusReport([room({ roomName: '9', countsInCensus: false, residentNames: ['Z'] })], { show: 'all' }, [])
+  assert.match(withPerson.notes!.join(' '), /Residents are listed in rooms that are not counted: 9/)
+})
+
+test('occupancy & revenue: market rate against billing by room, financial occupancy, vacancy loss, and rooms with no rate kept out of the money figures', () => {
+  const rooms = [
+    room({ key: 'a', roomName: '101', classification: 'Assisted Living', numberOfBeds: 1, openBeds: 0, residentNames: ['A'], marketRate: 4000 }),
+    room({ key: 'b', roomName: '102', classification: 'Assisted Living', numberOfBeds: 1, openBeds: 1, marketRate: 4000 }),
+    room({ key: 'c', roomName: '103', classification: 'Memory Care', numberOfBeds: 2, openBeds: 1, residentNames: ['B'], marketRate: 6000 }),
+    room({ key: 'd', roomName: '104', classification: 'Memory Care', numberOfBeds: 1, openBeds: 0, residentNames: ['C'] }),
+    room({ key: 'e', roomName: '105', classification: 'Assisted Living', numberOfBeds: 1, openBeds: 1, marketRate: 5000, countsInCensus: false }),
+  ]
+  const bills = [billing('A', '101', [['Rent', 3600]], []), billing('B', '103', [['Rent', 5000], ['Care', 500]], []), billing('C', '104', [['Rent', 7000]], [])].map((b, i) => ({ ...(b as object), roomKey: ['a', 'c', 'd'][i] })) as never
+  const r = buildOccupancyRevenueReport(rooms, bills, { care: 'all' })
+  assert.deepEqual(r.rows.map((x) => x.cells[0]), ['101', '102', '103', '104'], 'the room taken out of the count is not here')
+  assert.deepEqual(r.rows[0].cells, ['101', 'Assisted Living', 1, 1, 4000, 3600, 90, 400])
+  assert.deepEqual(r.rows[1].cells, ['102', 'Assisted Living', 1, 0, 4000, 0, 0, 4000])
+  assert.deepEqual(r.rows[2].cells, ['103', 'Memory Care', 2, 1, 6000, 5500, (5500 / 6000) * 100, 500])
+  assert.deepEqual(r.rows[3].cells, ['104', 'Memory Care', 1, 1, null, 7000, null, null])
+  assert.equal(r.rows[3].tone, 'warn')
+  // money figures use only the three rooms with a rate: potential 14,000, billed 9,100, loss 4,900
+  assert.deepEqual(r.summaries!.map((s) => s.value), ['5', '60%', '$14,000', '$9,100', '65%', '$4,900', '$3,500', '1'])
+  assert.deepEqual(r.totals, ['Total', null, 5, 3, 14000, 16100, 65, 4900])
+  const memory = buildOccupancyRevenueReport(rooms, bills, { care: 'Memory Care' })
+  assert.deepEqual(memory.rows.map((x) => x.cells[0]), ['103', '104'])
+  assert.equal(memory.summaries![0].value, '3')
+  assert.equal(buildOccupancyRevenueReport([], [], { care: 'all' }).summaries![1].value, '—')
+})
+
+test('occupancy & revenue is registered in Community Reports', () => {
+  assert.ok(findReport('community', 'occupancy-revenue'))
+  assert.equal(REPORT_GROUPS.find((g) => g.id === 'community')!.reports.length, 6)
 })
 
 test('revenue by charge: totals, residents billed, average and share, largest first', () => {

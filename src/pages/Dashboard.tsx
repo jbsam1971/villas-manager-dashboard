@@ -156,8 +156,10 @@ export function Dashboard() {
     Promise.all([fetchRooms(), fetchResidentsToWatch()])
       .then(([rooms, residentsToWatch]) => {
         if (cancelled) return
-        const occupiedRoomCount = rooms.filter((room) => room.residentTopIds.length > 0).length
-        setRealData({ status: 'ready', occupiedRoomCount, totalRoomCount: rooms.length, residentsToWatch })
+        // Only rooms that count toward census and occupancy (a room taken out of the count is left out).
+        const counted = rooms.filter((room) => room.countsInCensus)
+        const occupiedRoomCount = counted.filter((room) => room.residentTopIds.length > 0).length
+        setRealData({ status: 'ready', occupiedRoomCount, totalRoomCount: counted.length, residentsToWatch })
       })
       .catch((err: unknown) => {
         if (cancelled) return

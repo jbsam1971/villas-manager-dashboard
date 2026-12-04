@@ -58,7 +58,9 @@ export function Occupancy() {
     )
   }
 
-  const { rooms } = state
+  // Rooms taken out of the count are left off this page and named underneath.
+  const rooms = state.rooms.filter((room) => room.countsInCensus)
+  const notCounted = state.rooms.filter((room) => !room.countsInCensus)
 
   if (rooms.length === 0) {
     return (
@@ -117,6 +119,11 @@ export function Occupancy() {
           </tbody>
         </table>
       </div>
+      {notCounted.length > 0 && (
+        <p class="occupancy-summary">
+          Not counted: {notCounted.map((room) => `${room.roomName}${room.outOfCountReason ? ` (${room.outOfCountReason})` : ''}`).join(', ')}.
+        </p>
+      )}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-// Community Reports: Census & Occupancy, Rent Roll, Revenue by Charge, Length of Stay, Move-ins by Month.
+// Community Reports: Census & Occupancy, Occupancy & Revenue, Rent Roll, Revenue by Charge, Length of Stay, Move-ins by Month.
 //
 // The reports a director and a business office reach for first: who is in which bed, what is being billed, how long people stay
 // and how move-ins are trending. Each has a pure builder (tested in tests/reports.test.ts) and a definition that reads the live data.
@@ -7,6 +7,7 @@ import { fetchResidentBillings } from '../billing.ts'
 import type { ResidentBilling } from '../billing.ts'
 import { fetchResidentLists } from '../residentRecords.ts'
 import type { Room } from '../rooms.ts'
+import { CLASSIFICATIONS, isoToPlatformDate } from '../roomRules.ts'
 import { dateText } from './format.ts'
 import { ageOn, average, daysBetween, MONTHS, parseDay, stayText } from './reportLogic.ts'
 import { loadFacts, scope } from './residentReports.ts'
@@ -23,7 +24,14 @@ export function occupiedBeds(r: Pick<Room, 'numberOfBeds' | 'openBeds' | 'reside
   return r.residentNames.length
 }
 
-export function buildCensusReport(rooms: Room[], f: { show: string }, notInRooms: Array<{ name: string; room: string }>): ReportResult {
+/** Rooms that count toward census and occupancy: every room except one that was taken out of the count. */
+export const countedRooms = <R extends Pick<Room, 'countsInCensus'>>(rooms: R[]): R[] => rooms.filter((r) => r.countsInCensus !== false)
+
+const ratesTotal = (rooms: Array<Pick<Room, 'marketRate'>>): number => Math.round(rooms.reduce((s, r) => s + (r.marketRate ?? 0), 0) * 100) / 100
+
+export function buildCensusReport(allRooms: Room[], f: { show: string }, notInRooms: Array<{ name: string; room: string }>): ReportResult {
+  const rooms = countedRooms(allRooms)
+  const out = allRooms.filter((r) => r.countsInCensus === false)
   let beds = 0
   let occupied = 0
   let people = 0
@@ -38,12 +46,16 @@ export function buildCensusReport(rooms: Room[], f: { show: string }, notInRooms
     if (f.show === 'open' && open === 0) continue
     if (f.show === 'occupied' && occ === 0) continue
     rows.push({
-      cells: [r.roomName, r.numberOfBeds, occ, open, r.residentNames.length ? r.residentNames.join(', ') : 'Vacant', open > 0 ? 'Open bed' : occ > 0 ? 'Full' : 'Vacant'],
+      cells: [r.roomName, r.numberOfBeds, occ, open, r.residentNames.length ? r.residentNames.join(', ') : 'Vacant', open > 0 ? 'Open bed' : occ > 0 ? 'Full' : 'Vacant', r.marketRate ?? null],
       // The platform's "room available" flag is simply "has a free bed", so it adds nothing beyond the open-bed count.
       tone: open > 0 ? 'info' : undefined,
     })
   }
   const pct = beds > 0 ? (occupied / beds) * 100 : null
+  const shownRooms = rooms.filter((r) => f.show === 'all' || rows.some((x) => x.cells[0] === r.roomName))
+  const outBeds = out.reduce((s, r) => s + (r.numberOfBeds ?? 0), 0)
+  const outWithPeople = out.filter((r) => r.residentNames.length > 0)
+  const potential = ratesTotal(rooms)
   return {
     columns: [
       { key: 'room', label: 'Room' },
@@ -52,18 +64,101 @@ export function buildCensusReport(rooms: Room[], f: { show: string }, notInRooms
       { key: 'open', label: 'Open', align: 'right', format: 'number' },
       { key: 'residents', label: 'Residents' },
       { key: 'status', label: 'Status' },
+      { key: 'rate', label: 'Market rate / month', align: 'right', format: 'money' },
     ],
     rows,
-    totals: ['Total', rooms.filter((r) => f.show === 'all' || rows.some((x) => x.cells[0] === r.roomName)).reduce((s, r) => s + (r.numberOfBeds ?? 0), 0), rows.reduce((s, r) => s + Number(r.cells[2]), 0), rows.reduce((s, r) => s + Number(r.cells[3]), 0), null, null],
+    totals: ['Total', shownRooms.reduce((s, r) => s + (r.numberOfBeds ?? 0), 0), rows.reduce((s, r) => s + Number(r.cells[2]), 0), rows.reduce((s, r) => s + Number(r.cells[3]), 0), null, null, ratesTotal(shownRooms)],
     summaries: [
       { label: 'Physical occupancy', value: pct === null ? '—' : `${Math.round(pct * 10) / 10}%`, sub: `${occupied} of ${beds} beds`, tone: pct === null ? undefined : pct >= 90 ? 'ok' : pct >= 80 ? 'warn' : 'high' },
       { label: 'Open beds', value: String(Math.max(0, beds - occupied)), tone: 'info' },
       { label: 'People in rooms', value: String(people) },
       { label: 'Rooms', value: String(rooms.length), sub: `${rooms.filter((r) => occupiedBeds(r) === 0).length} vacant` },
+      { label: 'Potential monthly revenue', value: potential > 0 ? dollars(potential) : '—', sub: 'at market rate, counted rooms' },
+      ...(out.length > 0 ? [{ label: 'Not counted', value: String(out.length), sub: `${outBeds} ${outBeds === 1 ? 'bed' : 'beds'} out of the count`, tone: 'info' as const }] : []),
     ],
     notes: [
-      'Today’s bed listing from Setup: Rooms. Physical occupancy is beds in use divided by beds. Financial occupancy (billed revenue against what the beds could bill) needs rates the community has not set up, so it is not shown.',
+      'Today’s bed listing from Setup: Rooms. Only rooms that count toward census and occupancy are included. Physical occupancy is beds in use divided by beds. Financial occupancy and vacancy loss are in the Occupancy & Revenue report.',
+      ...(out.length > 0
+        ? [`Not counted: ${out.map((r) => `${r.roomName} (${[r.outOfCountReason, r.outOfCountSince ? `since ${isoToPlatformDate(r.outOfCountSince)}` : '', r.outOfCountExpectedBack ? `expected back ${isoToPlatformDate(r.outOfCountExpectedBack)}` : ''].filter(Boolean).join(', ') || 'no reason recorded'})`).join('; ')}.`]
+        : []),
+      ...(outWithPeople.length > 0 ? [`Residents are listed in rooms that are not counted: ${outWithPeople.map((r) => r.roomName).join(', ')}. Check those rooms.`] : []),
       ...(notInRooms.length > 0 ? [`In a room but not an active resident: ${notInRooms.map((p) => `${p.name} (room ${p.room})`).join(', ')}. Check those records in BlueStep.`] : []),
+    ],
+  }
+}
+
+// ---------------------------------------------------------------- Occupancy & Revenue
+
+/**
+ * Occupancy and revenue for the rooms that count: beds in use, what the rooms could bill at their market rate, what is
+ * billed (each resident's recurring charges), financial occupancy (billed divided by potential) and the revenue lost to
+ * vacancy. Money figures use only rooms that have a market rate, so a room with no rate cannot skew the percentages.
+ */
+export function buildOccupancyRevenueReport(allRooms: Room[], billings: ResidentBilling[], f: { care: string }): ReportResult {
+  const rooms = countedRooms(allRooms).filter((r) => !f.care || f.care === 'all' || r.classification === f.care)
+  const billedByRoom = new Map<string, number>()
+  for (const b of billings) billedByRoom.set(b.roomKey, (billedByRoom.get(b.roomKey) ?? 0) + b.activeRecurringCharges.reduce((s, c) => s + c.cost, 0))
+  const round = (n: number) => Math.round(n * 100) / 100
+
+  let beds = 0
+  let occupied = 0
+  let ratedBeds = 0
+  let potential = 0
+  let billedRated = 0
+  let billedAll = 0
+  let loss = 0
+  let noRate = 0
+  const rows: ReportRow[] = rooms.map((r) => {
+    const b = r.numberOfBeds ?? 0
+    const occ = occupiedBeds(r)
+    const billed = round(billedByRoom.get(r.key) ?? 0)
+    const rate = r.marketRate ?? null
+    beds += b
+    occupied += occ
+    billedAll += billed
+    let lost: number | null = null
+    let fin: number | null = null
+    if (rate !== null) {
+      ratedBeds += b
+      potential += rate
+      billedRated += billed
+      lost = round(Math.max(0, rate - billed))
+      loss += lost
+      fin = rate > 0 ? (billed / rate) * 100 : null
+    } else {
+      noRate++
+    }
+    return { cells: [r.roomName, r.classification, b, occ, rate, billed, fin, lost], tone: rate === null ? 'warn' : lost !== null && lost > 0 ? 'info' : undefined }
+  })
+  rows.sort((a, b) => String(a.cells[0]).localeCompare(String(b.cells[0]), undefined, { numeric: true }))
+  const phys = beds > 0 ? (occupied / beds) * 100 : null
+  const finOcc = potential > 0 ? (billedRated / potential) * 100 : null
+  return {
+    columns: [
+      { key: 'room', label: 'Room' },
+      { key: 'care', label: 'Care type' },
+      { key: 'beds', label: 'Beds', align: 'right', format: 'number' },
+      { key: 'occupied', label: 'Occupied', align: 'right', format: 'number' },
+      { key: 'rate', label: 'Market rate / month', align: 'right', format: 'money' },
+      { key: 'billed', label: 'Billed / month', align: 'right', format: 'money' },
+      { key: 'fin', label: 'Financial occupancy', align: 'right', format: 'percent' },
+      { key: 'loss', label: 'Vacancy loss', align: 'right', format: 'money' },
+    ],
+    rows,
+    totals: ['Total', null, beds, occupied, round(potential), round(billedAll), finOcc, round(loss)],
+    summaries: [
+      { label: 'Counted beds', value: String(beds), sub: `${rooms.length} ${rooms.length === 1 ? 'room' : 'rooms'}` },
+      { label: 'Physical occupancy', value: phys === null ? '—' : `${Math.round(phys * 10) / 10}%`, sub: `${occupied} of ${beds} beds`, tone: phys === null ? undefined : phys >= 90 ? 'ok' : phys >= 80 ? 'warn' : 'high' },
+      { label: 'Potential monthly revenue', value: potential > 0 ? dollars(potential) : '—', sub: 'rooms at market rate' },
+      { label: 'Billed (recurring)', value: dollars(billedRated), sub: 'in rooms that have a market rate' },
+      { label: 'Financial occupancy', value: finOcc === null ? '—' : `${Math.round(finOcc * 10) / 10}%`, sub: 'billed ÷ potential', tone: finOcc === null ? undefined : finOcc >= 90 ? 'ok' : finOcc >= 80 ? 'warn' : 'high' },
+      { label: 'Vacancy loss', value: dollars(loss), sub: 'a month, at market rate', tone: loss > 0 ? 'warn' : 'ok' },
+      { label: 'Average market rate per bed', value: ratedBeds > 0 && potential > 0 ? dollars(potential / ratedBeds) : '—' },
+      ...(noRate > 0 ? [{ label: 'No market rate set', value: String(noRate), sub: 'amber rows: left out of the money figures', tone: 'warn' as const }] : []),
+    ],
+    notes: [
+      'Only rooms that count toward census and occupancy are included. Market rate is the monthly rate for the room, set on each room’s page under Residents › Rooms. Billed is each resident’s active recurring charges, not one-time or ancillary charges.',
+      'Financial occupancy is billed revenue divided by what the rooms could bill at market rate, so a resident paying below market rate, or a shared room with an open bed, shows up as a gap. Vacancy loss is that gap, per room, never below zero.',
     ],
   }
 }
@@ -244,17 +339,28 @@ function yearOptions(facts: ResidentFact[]): FilterOption[] {
 export const COMMUNITY_REPORTS: GroupDef = {
   id: 'community',
   title: 'Community Reports',
-  blurb: 'Census and occupancy, the rent roll, revenue, length of stay and move-in trends.',
+  blurb: 'Census and occupancy, occupancy and revenue against market rate, the rent roll, length of stay and move-in trends.',
   reports: [
     {
       id: 'census',
       group: 'community',
       title: 'Census & Occupancy',
-      blurb: 'Every room and bed today: who is in it, what is open, and physical occupancy.',
+      blurb: 'Every room and bed that counts today: who is in it, what is open, market rate, and physical occupancy.',
       filters: [{ id: 'show', label: 'Show', kind: 'select', options: [{ value: 'all', label: 'All rooms' }, { value: 'open', label: 'Rooms with an open bed' }, { value: 'occupied', label: 'Occupied rooms' }], defaultValue: () => 'all' }],
       run: async (v) => {
         const [result, lists] = await Promise.all([fetchResidentBillings(), fetchResidentLists().catch(() => null)])
         return buildCensusReport(result.rooms, { show: v.show || 'all' }, lists?.roomOnly ?? [])
+      },
+    },
+    {
+      id: 'occupancy-revenue',
+      group: 'community',
+      title: 'Occupancy & Revenue',
+      blurb: 'Beds in use, what the rooms could bill at market rate, what is billed, financial occupancy and vacancy loss.',
+      filters: [{ id: 'care', label: 'Care type', kind: 'select', options: [{ value: 'all', label: 'All care types' }, ...CLASSIFICATIONS.map((c) => ({ value: c.name, label: c.name }))], defaultValue: () => 'all' }],
+      run: async (v) => {
+        const result = await fetchResidentBillings()
+        return buildOccupancyRevenueReport(result.rooms, result.billings, { care: v.care || 'all' })
       },
     },
     { id: 'rent-roll', group: 'community', title: 'Rent Roll', blurb: 'Each resident’s monthly recurring and ancillary charges, with totals.', filters: [], run: async () => buildRentRollReport((await fetchResidentBillings()).billings) },

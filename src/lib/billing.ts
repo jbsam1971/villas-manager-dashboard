@@ -127,6 +127,8 @@ function groupByResident<T extends { residentTopId: string }>(items: T[]): Map<s
 export interface ResidentBilling {
   key: string
   residentTopId: string
+  /** The room this resident is in (Room.key), so a report can tell rooms with the same name apart. */
+  roomKey: string
   roomName: string
   residentName: string
   activeRecurringCharges: RecurringCharge[]
@@ -162,6 +164,7 @@ function buildResidentBillings(
         billings.push({
           key: `${room.key}-${topId}`,
           residentTopId: topId,
+          roomKey: room.key,
           roomName: room.roomName,
           residentName,
           activeRecurringCharges,

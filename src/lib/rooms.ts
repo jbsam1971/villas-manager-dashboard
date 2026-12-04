@@ -6,11 +6,20 @@
 
 import { fetchAllAsResponse } from './formRows.ts'
 import { gql } from './gql.ts'
-import { getField, parseIntOrNull, parseBooleanOrNull, extractTextFromHtml } from './formData.ts'
+import { getField, getOptionText, parseIntOrNull, parseBooleanOrNull, parseMoneyOrNull, extractTextFromHtml } from './formData.ts'
+import { countsInCensus, platformDateToIso } from './roomRules.ts'
 import type { FormEntryDataItem } from './formData.ts'
 
 export const DEMO_UNIT_ID = '111000___148502'
 const ROOMS_FORM_ID = '1000001__FID_rooms'
+
+const LABEL_CLASSIFICATION = 'Classification'
+const LABEL_MARKET_RATE = 'Price'
+const LABEL_COUNTS = 'Counts in Census and Occupancy'
+const LABEL_OUT_REASON = 'Out of Count Reason'
+const LABEL_OUT_SINCE = 'Out of Count Since'
+const LABEL_EXPECTED_BACK = 'Expected Back in Count'
+const LABEL_NOTES = 'Notes'
 
 const LABEL_ROOM_NAME = 'Room Name'
 const LABEL_RESIDENTS = 'Resident/s in room'
@@ -26,6 +35,13 @@ const FIELD_IDS = [
   '1000101__GID_26672850', // # Open Beds
   '1000101__GID_2672849', // # Residents in Room
   '1000101___2195689', // Room Available
+  '1000101___2274050', // Classification
+  '1000101___235523', // Base Price per month (the market rate)
+  '1000101___235525', // Room Notes
+  '1000101___4760370', // Counts in Census and Occupancy
+  '1000101___4760371', // Out of Count Reason
+  '1000101___4760372', // Out of Count Since
+  '1000101___4760373', // Expected Back in Count
 ]
 
 const ROOMS_QUERY = `
@@ -35,6 +51,8 @@ const ROOMS_QUERY = `
       totalSize
       rows {
         formEntry {
+          id
+          rowVersion
           displayName
           data(fields: $fields) { name value valueAsString }
         }
@@ -45,6 +63,8 @@ const ROOMS_QUERY = `
 
 interface RoomRow {
   formEntry: {
+    id: string
+    rowVersion: number
     displayName: string
     data: FormEntryDataItem[]
   }
@@ -52,6 +72,9 @@ interface RoomRow {
 
 export interface Room {
   key: string
+  /** The room's own form-entry id and version (what a change is saved against). */
+  id: string
+  version: number
   roomName: string
   /** Real resident name(s) extracted from valueAsString's link text — never the JSON displayName. */
   residentNames: string[]
@@ -61,6 +84,16 @@ export interface Room {
   openBeds: number | null
   residentsInRoomCount: number | null
   roomAvailable: boolean | null
+  classification: string | null
+  /** Market rate per month, in dollars; null when none is set. */
+  marketRate: number | null
+  /** Whether the room counts toward census and occupancy. A room with no value set counts. */
+  countsInCensus: boolean
+  outOfCountReason: string | null
+  /** "2026-12-04" or '' */
+  outOfCountSince: string
+  outOfCountExpectedBack: string
+  notes: string | null
 }
 
 /** The RELATIONSHIP field's `value` is already a real array (not JSON text); `[]` when vacant. */
@@ -76,8 +109,14 @@ function parseRoom(row: RoomRow, index: number): Room {
   const residentsField = getField(data, LABEL_RESIDENTS)
   const roomNameValue = getField(data, LABEL_ROOM_NAME)?.value
 
+  const rateField = getField(data, LABEL_MARKET_RATE)
+  const rateValue = rateField?.value
+  const rate = parseMoneyOrNull(rateField?.valueAsString) ?? (typeof rateValue === 'number' ? rateValue : null)
+  const dateOf = (label: string) => platformDateToIso(getField(data, label)?.valueAsString)
   return {
     key: `${row.formEntry.displayName}-${index}`,
+    id: row.formEntry.id,
+    version: row.formEntry.rowVersion,
     roomName: (typeof roomNameValue === 'string' && roomNameValue) || row.formEntry.displayName || `Room ${index + 1}`,
     residentNames: extractTextFromHtml(residentsField?.valueAsString),
     residentTopIds: parseResidentTopIds(residentsField?.value),
@@ -85,6 +124,13 @@ function parseRoom(row: RoomRow, index: number): Room {
     openBeds: parseIntOrNull(getField(data, LABEL_OPEN_BEDS)?.value),
     residentsInRoomCount: parseIntOrNull(getField(data, LABEL_RESIDENTS_IN_ROOM)?.value),
     roomAvailable: parseBooleanOrNull(getField(data, LABEL_ROOM_AVAILABLE)?.value),
+    classification: getOptionText(getField(data, LABEL_CLASSIFICATION)),
+    marketRate: rate,
+    countsInCensus: countsInCensus(parseBooleanOrNull(getField(data, LABEL_COUNTS)?.value)),
+    outOfCountReason: getOptionText(getField(data, LABEL_OUT_REASON)),
+    outOfCountSince: dateOf(LABEL_OUT_SINCE),
+    outOfCountExpectedBack: dateOf(LABEL_EXPECTED_BACK),
+    notes: getField(data, LABEL_NOTES)?.valueAsString?.trim() || null,
   }
 }
 

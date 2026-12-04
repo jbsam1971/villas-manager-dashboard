@@ -6,6 +6,9 @@ import type { RouterOnChangeArgs } from 'preact-router'
 import { Dashboard } from './pages/Dashboard.tsx'
 import { Residents } from './pages/Residents.tsx'
 import { AddResident } from './pages/AddResident.tsx'
+import { Rooms } from './pages/Rooms.tsx'
+import { AddRoom } from './pages/AddRoom.tsx'
+import { RoomRecord } from './pages/RoomRecord.tsx'
 import { Providers } from './pages/Providers.tsx'
 import { ProviderRecord } from './pages/ProviderRecord.tsx'
 import { AddProvider } from './pages/AddProvider.tsx'
@@ -127,6 +130,8 @@ export function App() {
   const onActiveProviders = !onFormerProviders && (path === '/providers' || (path.startsWith('/providers/') && path !== '/providers/new'))
   const onFormerResidents = path === '/residents/former' || (path.startsWith('/residents/') && path.includes('from=former'))
   const onActiveResidents = !onFormerResidents && (path === '/residents' || (path.startsWith('/residents/') && path !== '/residents/new'))
+  // Rooms covers the list and each room's page; Add New Room is its own page.
+  const onRooms = path === '/rooms' || (path.startsWith('/rooms/') && path !== '/rooms/new')
   const onActiveStaff = path === '/staff' || (path.startsWith('/staff/') && path !== '/staff/discharged' && path !== '/staff/new')
 
   return (
@@ -205,6 +210,14 @@ export function App() {
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
                   Former Residents
                 </Link>
+                <Link href="/rooms" class={`db-nav-sublink${onRooms ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Rooms
+                </Link>
+                <Link href="/rooms/new" class={`db-nav-sublink${path === '/rooms/new' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Add New Room
+                </Link>
               </NavGroup>
               <NavGroup icon={<IconProviders />} label="Providers" active={menuGroup === 'providers'}>
                 <Link href="/providers" class={`db-nav-sublink${onActiveProviders ? ' active' : ''}`}>
@@ -270,6 +283,9 @@ export function App() {
           <Route path="/residents/new" component={AddResident} />
           <Route path="/residents/profile/:id" component={ResidentProfile} />
           <Route path="/residents/:id" component={ResidentRecord} />
+          <Route path="/rooms" component={Rooms} />
+          <Route path="/rooms/new" component={AddRoom} />
+          <Route path="/rooms/:id" component={RoomRecord} />
           <Route path="/occupancy" component={Occupancy} />
           <Route path="/rent-roll" component={RentRoll} />
           <Route path="/medications" component={MedicationDashboard} />
