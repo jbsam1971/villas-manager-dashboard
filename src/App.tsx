@@ -223,6 +223,14 @@ export function App() {
                 Former Providers
               </Link>
               <div class="db-nav-group">
+                <IconMedications />
+                Medications
+              </div>
+              <Link href="/mar" class={`db-nav-sublink${path === '/mar' ? ' active' : ''}`}>
+                <span class="db-nav-sublink-dot" aria-hidden="true" />
+                MAR
+              </Link>
+              <div class="db-nav-group">
                 <IconReports />
                 Reports
               </div>
@@ -237,14 +245,6 @@ export function App() {
                   {label}
                 </Link>
               ))}
-              <div class="db-nav-group">
-                <IconMedications />
-                Medications
-              </div>
-              <Link href="/mar" class={`db-nav-sublink${path === '/mar' ? ' active' : ''}`}>
-                <span class="db-nav-sublink-dot" aria-hidden="true" />
-                MAR
-              </Link>
             </div>
           )}
 
