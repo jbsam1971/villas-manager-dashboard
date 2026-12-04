@@ -117,4 +117,20 @@ test('code status: Yes means DNR (as Jennifer set it), No is full code, blank is
   assert.equal(codeStatusFrom(null), null)
 })
 
+test('care plan alert: overdue review is red, no plan is amber, a healthy or still-loading plan adds nothing', () => {
+  assert.ok(!buildFlags(base()).some((x) => x.key === 'care'), 'unknown while loading: no flag')
+  assert.ok(!buildFlags(base({ carePlan: { nextReview: '02/01/2027' } })).some((x) => x.key === 'care'))
+  const o = flag(buildFlags(base({ carePlan: { nextReview: '11/20/2026' } })), 'care')
+  assert.equal(o.tone, 'high')
+  assert.equal(o.target, 'care')
+  assert.match(o.detail ?? '', /Overdue by 14 days/)
+  assert.equal(flag(buildFlags(base({ carePlan: null })), 'care').tone, 'warn')
+})
+
+test('flags open the right section: fall risk opens Safety, code status opens People and legal', () => {
+  const f = buildFlags(base({ codeStatus: { text: 'DNR', standsOut: true } }))
+  assert.equal(flag(f, 'falls').target, 'safety')
+  assert.equal(flag(f, 'code').target, 'people')
+})
+
 console.log(`\n${passed} passed`)

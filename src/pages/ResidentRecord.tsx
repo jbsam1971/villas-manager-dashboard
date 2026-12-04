@@ -17,6 +17,7 @@ import { bannerFacts } from '../lib/residentSummary.ts'
 import { toIso } from '../lib/roomRules.ts'
 import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
 import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
+import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../components/ResidentCare.tsx'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
@@ -373,7 +374,8 @@ export function ResidentRecord({ id }: { id?: string }) {
 /** An active resident's whole record on one page: banner and alerts, a jump bar, then the sections. */
 function RecordBody({ id, billing, room, profile }: { id: string; billing: ResidentBilling; room: Room | undefined; profile: ResidentProfile }) {
   const safety = useSafety(id, id)
-  const flags = useFlags(safety, profile)
+  const care = useCare(id)
+  const flags = useFlags(safety, profile, care)
   const today = useMemo(() => toIso(new Date()), [])
   const admitted = profile.admissions.find((a) => a.admissionType === 'Admission')?.dateTime ?? profile.admissions[0]?.dateTime ?? null
   const top = bannerFacts(profile.demographics?.birthDate ?? null, admitted, today)
@@ -397,13 +399,9 @@ function RecordBody({ id, billing, room, profile }: { id: string; billing: Resid
         </div>
       </section>
 
-      <section id="rr-people" class="rr-section" aria-label="People">
-        <h2>People</h2>
-        <div class="rr-grid">
-          <ContactsCard profile={profile} />
-          <CareTeamCard profile={profile} />
-        </div>
-      </section>
+      <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<CareTeamCard profile={profile} />} />
+      <CarePlanSection care={care} today={today} />
+      <SafetySection care={care} facts={safety.facts} today={today} />
 
       <section id="rr-billing" class="rr-section" aria-label="Room and billing">
         <h2>Room and billing</h2>

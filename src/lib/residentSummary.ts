@@ -4,6 +4,7 @@
 // Rule of the banner: say what is known, and say plainly when something is NOT recorded. A blank must never look like "all clear".
 
 import { ageOn, daysBetween, parseDay, stayText } from './reports/reportLogic.ts'
+import { reviewStatus } from './residentCare.ts'
 
 export type Tone = 'high' | 'warn' | 'ok' | 'info'
 
@@ -53,7 +54,11 @@ export interface SafetyInput {
   /** Short warning texts from the platform's own generated warnings (high resp rate, low O2…). */
   watch: string[]
   codeStatus: CodeStatusFacts | null
-  /** How the status was found: false when nothing could be read for this resident. */
+  /**
+   * The newest service plan's next review date. Leave out (undefined) while the care facts are still loading; null means the
+   * resident has no service plan on file.
+   */
+  carePlan?: { nextReview: string | null } | null
   today: string
 }
 
@@ -96,10 +101,10 @@ export function buildFlags(i: SafetyInput): Flag[] {
     const age = f.assessedOn && parseDay(f.assessedOn) ? daysBetween(parseDay(f.assessedOn)!, today) : null
     const due = age !== null && age > FALL_REASSESS_DAYS
     const parts = [f.assessedOn ? `Assessed ${shortDate(f.assessedOn)}` : '', f.recentFalls > 0 ? `${f.recentFalls} ${f.recentFalls === 1 ? 'fall' : 'falls'} in 120 days` : '', due ? 'Reassessment due' : ''].filter(Boolean)
-    flags.push({ key: 'falls', label: 'Fall risk', value: f.level ?? `Score ${f.score}`, tone: high || f.recentFalls > 0 ? 'high' : moderate || due ? 'warn' : 'ok', detail: parts.join(' · ') || undefined, target: 'history' })
+    flags.push({ key: 'falls', label: 'Fall risk', value: f.level ?? `Score ${f.score}`, tone: high || f.recentFalls > 0 ? 'high' : moderate || due ? 'warn' : 'ok', detail: parts.join(' · ') || undefined, target: 'safety' })
   } else {
     const n = i.fall?.recentFalls ?? 0
-    flags.push({ key: 'falls', label: 'Fall risk', value: 'Not assessed', tone: 'warn', detail: n > 0 ? `${n} ${n === 1 ? 'fall' : 'falls'} in 120 days` : 'No Fall Risk Assessment on file', target: 'history' })
+    flags.push({ key: 'falls', label: 'Fall risk', value: 'Not assessed', tone: 'warn', detail: n > 0 ? `${n} ${n === 1 ? 'fall' : 'falls'} in 120 days` : 'No Fall Risk Assessment on file', target: 'safety' })
   }
 
   if (i.diet && i.diet.order.trim()) {
@@ -108,6 +113,13 @@ export function buildFlags(i: SafetyInput): Flag[] {
     flags.push({ key: 'diet', label: 'Diet', value: first.length > 70 ? `${first.slice(0, 67)}…` : first, tone: swallow ? 'high' : 'info', detail: [swallow ? 'Swallowing problem noted' : '', i.diet.assessedOn ? `As of ${shortDate(i.diet.assessedOn)}` : ''].filter(Boolean).join(' · ') || undefined, target: 'health' })
   } else {
     flags.push({ key: 'diet', label: 'Diet', value: 'No diet order recorded', tone: 'warn', detail: 'Check with the nurse or kitchen', target: 'health' })
+  }
+
+  if (i.carePlan === null) {
+    flags.push({ key: 'care', label: 'Care plan', value: 'No service plan on file', tone: 'warn', target: 'care' })
+  } else if (i.carePlan) {
+    const r = reviewStatus(i.carePlan.nextReview, i.today)
+    if (r.overdue) flags.push({ key: 'care', label: 'Care plan', value: 'Review overdue', tone: 'high', detail: r.text.split(' (')[0].replace('Review overdue by', 'Overdue by'), target: 'care' })
   }
 
   if (i.hospiceAgency.trim()) flags.push({ key: 'hospice', label: 'Hospice', value: i.hospiceAgency.trim(), tone: 'info', target: 'people' })

@@ -243,3 +243,53 @@
     break-inside: avoid;
   }
 }
+
+/* People and legal, Care plan, Safety */
+.rr-pill {
+  display: inline-block;
+  padding: 1px 9px;
+  border-radius: 999px;
+  font-weight: 600;
+  font-size: 0.92em;
+  line-height: 1.5;
+}
+
+.rr-pill-high {
+  background: var(--db-status-error-soft, #fbe3e4);
+  color: var(--db-status-error-ink, #8f1d22);
+}
+
+.rr-pill-warn {
+  background: var(--db-status-warn-soft, #faefd9);
+  color: var(--db-status-warn-ink, #6e4607);
+}
+
+.rr-pill-ok {
+  background: var(--db-status-ok-soft, #dff3e8);
+  color: var(--db-status-ok-ink, #155c39);
+}
+
+.rr-pill-info {
+  background: var(--db-status-info-soft, #eef4ff);
+  color: var(--db-status-info-ink, #0f52d6);
+}
+
+.rr-gap {
+  color: var(--db-status-warn-ink, #6e4607);
+}
+
+.rr-line {
+  margin: 0 0 8px;
+}
+
+.rr-role h4 {
+  margin: 10px 0 4px;
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--db-text-secondary, #5b6776);
+}
+
+.rr-role:first-of-type h4 {
+  margin-top: 0;
+}

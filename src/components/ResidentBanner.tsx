@@ -7,7 +7,9 @@ import './residentBanner.css'
 export const SECTIONS: Array<{ id: string; label: string }> = [
   { id: 'rr-glance', label: 'At a glance' },
   { id: 'rr-health', label: 'Health' },
-  { id: 'rr-people', label: 'People' },
+  { id: 'rr-people', label: 'People and legal' },
+  { id: 'rr-care', label: 'Care plan' },
+  { id: 'rr-safety', label: 'Safety' },
   { id: 'rr-billing', label: 'Room and billing' },
   { id: 'rr-history', label: 'Past entries' },
 ]

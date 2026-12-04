@@ -9,6 +9,7 @@ import { fetchResidentsToWatch } from '../lib/residentWarnings.ts'
 import { buildFlags } from '../lib/residentSummary.ts'
 import type { Flag } from '../lib/residentSummary.ts'
 import { toIso } from '../lib/roomRules.ts'
+import type { Care } from './ResidentCare.tsx'
 
 export interface Safety {
   facts: ResidentFacts | null
@@ -35,7 +36,7 @@ export function useSafety(id: string, routeId?: string): Safety {
 }
 
 /** The alerts for the banner, or null while the facts are still loading. */
-export function useFlags(safety: Safety, profile: ResidentProfile): Flag[] | null {
+export function useFlags(safety: Safety, profile: ResidentProfile, care?: Care): Flag[] | null {
   const today = useMemo(() => toIso(new Date()), [])
   return useMemo(() => {
     if (!safety.facts) return null
@@ -48,9 +49,10 @@ export function useFlags(safety: Safety, profile: ResidentProfile): Flag[] | nul
       resistantInfection: f.resistantInfection,
       watch: safety.watch,
       codeStatus: f.codeStatus,
+      carePlan: care?.facts ? (care.facts.plan ? { nextReview: care.facts.plan.nextReview } : null) : undefined,
       today,
     })
-  }, [safety, profile, today])
+  }, [safety, profile, care, today])
 }
 
 const phoneOf = (c: ResidentProfile['contacts'][number]): string => c.cellPhone || c.homePhone || c.workPhone || ''

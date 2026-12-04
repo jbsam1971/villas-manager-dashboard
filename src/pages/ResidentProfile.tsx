@@ -6,9 +6,10 @@ import { fetchResidentLists } from '../lib/residentRecords.ts'
 import type { ResidentRow } from '../lib/residentRecords.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
-import { AllergiesCard, CareTeamCard, ContactsCard, DemographicsCard, DiagnosesCard, AdmissionCard, VitalsCard } from './ResidentRecord.tsx'
+import { AllergiesCard, CareTeamCard, DemographicsCard, DiagnosesCard, AdmissionCard, VitalsCard } from './ResidentRecord.tsx'
 import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
 import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
+import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../components/ResidentCare.tsx'
 import { bannerFacts } from '../lib/residentSummary.ts'
 import { toIso } from '../lib/roomRules.ts'
 import './ResidentRecord.css'
@@ -77,7 +78,8 @@ export function ResidentProfile({ id }: { id?: string }) {
 
 function ProfileBody({ recordId, row, former, profile }: { recordId: string; row: ResidentRow; former: boolean; profile: Profile }) {
   const safety = useSafety(recordId)
-  const flags = useFlags(safety, profile)
+  const care = useCare(recordId)
+  const flags = useFlags(safety, profile, care)
   const today = useMemo(() => toIso(new Date()), [])
   const top = bannerFacts(profile.demographics?.birthDate ?? null, row.admitted ? row.admitted.toLocaleDateString('en-US') : null, today)
   return (
@@ -86,7 +88,7 @@ function ProfileBody({ recordId, row, former, profile }: { recordId: string; row
         ‹ {former ? 'Former Residents' : 'Active Residents'}
       </Link>
       <ResidentBanner name={row.name} where={former ? 'Former resident' : row.room ?? 'No room assigned yet'} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
-      <JumpBar only={['rr-glance', 'rr-health', 'rr-people']} />
+      <JumpBar only={['rr-glance', 'rr-health', 'rr-people', 'rr-care', 'rr-safety']} />
       <section id="rr-glance" class="rr-section" aria-label="At a glance">
         <GlanceCards profile={profile} facts={safety.facts} />
       </section>
@@ -99,14 +101,9 @@ function ProfileBody({ recordId, row, former, profile }: { recordId: string; row
           <DemographicsCard profile={profile} />
         </div>
       </section>
-      <section id="rr-people" class="rr-section" aria-label="People">
-        <h2>People</h2>
-        <div class="rr-grid">
-          <ContactsCard profile={profile} />
-          <CareTeamCard profile={profile} />
-          <AdmissionCard profile={profile} />
-        </div>
-      </section>
+      <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<><CareTeamCard profile={profile} /><AdmissionCard profile={profile} /></>} />
+      <CarePlanSection care={care} today={today} />
+      <SafetySection care={care} facts={safety.facts} today={today} />
     </div>
   )
 }
