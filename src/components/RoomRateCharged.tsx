@@ -1,9 +1,7 @@
 // On a room's page: the market rate (what the room could collect) next to the rate actually charged, how the charged rate has
 // changed over time, and the list of past entries with a date range. Changes are made in the "Edit this room" form above.
 
-import { route } from 'preact-router'
 import { EntryPanel } from './EntryPanel.tsx'
-import { setFlash } from '../lib/flash.ts'
 import { sourceByKey } from '../lib/entries/sources.ts'
 import { rateInEffect } from '../lib/roomRates.ts'
 import type { RateSet } from '../lib/roomRates.ts'
@@ -69,10 +67,6 @@ export function RoomRateCharged({ room, today, sets, problem }: { room: { id: st
       <EntryPanel
         source={sourceByKey('room-rates')!}
         title="Rate charged: past entries"
-        afterSave={(m) => {
-          setFlash(`Room ${room.roomName}: ${m}`)
-          route('/rooms')
-        }}
         where={(e) => e.fields.find((f) => f.label === 'Room Entry ID')?.text === room.id}
       />
     </>

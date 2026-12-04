@@ -568,3 +568,20 @@
     display: none;
   }
 }
+
+/* A saved entry: the whole form, locked. */
+.pe-view input[readonly],
+.pe-view textarea[readonly] {
+  background: var(--ink-050);
+  color: var(--db-text-primary);
+  cursor: default;
+}
+
+.pe-readonly {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 14px;
+  color: var(--db-status-info-ink);
+  background: var(--db-status-info-soft);
+  border-radius: var(--db-radius-panel);
+}

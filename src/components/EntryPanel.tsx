@@ -3,9 +3,9 @@
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
-import { createEntry, deleteEntry, loadEntries, loadOneEntry, MAX_ENTRIES, updateEntry } from '../lib/entries/entryData.ts'
+import { createEntry, loadEntries, loadOneEntry, MAX_ENTRIES } from '../lib/entries/entryData.ts'
 import type { FormField, Loaded } from '../lib/entries/entryData.ts'
-import { inputFromText, validateInputs, valuesToSend } from '../lib/entries/entryForm.ts'
+import { validateInputs, valuesToSend } from '../lib/entries/entryForm.ts'
 import type { FormBox, Inputs } from '../lib/entries/entryForm.ts'
 import {
   countText,
@@ -81,8 +81,6 @@ export interface EntryPanelProps {
   presets?: Record<string, string>
   /** An entry id from a link, opened (and found even outside the dates) when the list is first shown. */
   openId?: string
-  /** Called after a new entry or a change is saved, with the message to show. When given, the panel leaves it to this (for example, to go back to a list). */
-  afterSave?: (message: string) => void
 }
 
 type LoadState = { kind: 'loading' } | { kind: 'error'; message: string } | { kind: 'done'; data: Loaded }
@@ -93,18 +91,13 @@ const PencilIcon = () => (
     <path d="M14 7l3 3" />
   </svg>
 )
-const TrashIcon = () => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
-  </svg>
-)
 
 const errorText = (e: unknown): string => {
   const m = e instanceof Error ? e.message : 'Something went wrong.'
   return /CONCURRENT_MODIFICATION/i.test(m) ? 'Someone else changed this entry while you had it open. Close it, then open it again to see their change.' : m
 }
 
-export function EntryPanel({ source, recordId, title, where, presets, openId, afterSave }: EntryPanelProps) {
+export function EntryPanel({ source, recordId, title, where, presets, openId }: EntryPanelProps) {
   const today = useMemo(localToday, [])
   const def = presetRange(DEFAULT_RANGE, today)
   const [from, setFrom] = useState(def.from)
@@ -119,10 +112,9 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
   const [openIds, setOpenIds] = useState<Set<string>>(() => new Set(openId ? [openId] : []))
   const [expandAll, setExpandAll] = useState(false)
   const [linked, setLinked] = useState<Entry | null>(null)
-  const [editing, setEditing] = useState<Entry | 'new' | null>(null)
-  const [deleting, setDeleting] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [viewing, setViewing] = useState<Entry | null>(null)
   const [flash, setFlash] = useState('')
-  const [actionError, setActionError] = useState('')
   const [tick, setTick] = useState(0)
   const ticket = useRef(0)
 
@@ -184,8 +176,6 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
   }, [loaded, scoped])
 
   const canNew = source.write === 'full' && (source.scope === 'community' || !!recordId)
-  const canEdit = source.write !== 'none'
-  const canDelete = source.write === 'full'
   const readyToAdd = canNew && !!loaded
   const heading = title ?? source.label
 
@@ -204,22 +194,9 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
   }
 
   const saved = (message: string) => {
-    if (afterSave) return afterSave(message)
-    setEditing(null)
-    setDeleting(null)
-    setActionError('')
+    setAdding(false)
     setFlash(message)
     setTick((t) => t + 1)
-  }
-
-  const doDelete = async (e: Entry) => {
-    setActionError('')
-    try {
-      await deleteEntry(e.id, e.version)
-      saved('The entry was deleted.')
-    } catch (err) {
-      setActionError(errorText(err))
-    }
   }
 
   return (
@@ -239,7 +216,7 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
             </Link>
           )}
           {canNew && (
-            <button type="button" class="staff-button staff-button-primary" disabled={!readyToAdd} onClick={() => (setFlash(''), setEditing('new'))}>
+            <button type="button" class="staff-button staff-button-primary" disabled={!readyToAdd} onClick={() => (setFlash(''), setViewing(null), setAdding(true))}>
               New Entry
             </button>
           )}
@@ -294,26 +271,21 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
           {flash}
         </p>
       )}
-      {actionError && !editing && (
-        <p class="staff-error" role="alert">
-          {actionError}
-        </p>
-      )}
-
-      {editing && loaded && (
+      {adding && loaded && (
         <EntryForm
-          key={editing === 'new' ? 'new' : editing.id}
+          key="new"
           source={source}
           fields={loaded.info.fields}
-          entry={editing === 'new' ? null : editing}
           recordId={recordId}
           presets={presets}
           dateFieldName={loaded.dateField?.name}
           today={today}
-          onCancel={() => setEditing(null)}
+          onCancel={() => setAdding(false)}
           onSaved={saved}
         />
       )}
+
+      {viewing && loaded && <EntryView key={viewing.id} source={source} fields={loaded.info.fields} entry={viewing} onClose={() => setViewing(null)} />}
 
       {state.kind === 'loading' && (
         <p class="staff-muted" role="status">
@@ -351,7 +323,7 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
           {linked && (
             <div class="pe-linked">
               <p class="staff-muted">The entry you linked to is outside these dates:</p>
-              <Rows entries={[linked]} columns={columns} hasRecords={hasRecords} source={source} canEdit={false} canDelete={false} detailsOpen={() => true} toggle={() => undefined} onEdit={() => undefined} deleting={null} setDeleting={() => undefined} onDelete={() => undefined} />
+              <Rows entries={[linked]} columns={columns} hasRecords={hasRecords} source={source} detailsOpen={() => true} toggle={() => undefined} onView={(e) => (setAdding(false), setViewing(e))} />
             </div>
           )}
 
@@ -371,14 +343,9 @@ export function EntryPanel({ source, recordId, title, where, presets, openId, af
                 columns={columns}
                 hasRecords={hasRecords}
                 source={source}
-                canEdit={canEdit}
-                canDelete={canDelete}
                 detailsOpen={detailsOpen}
                 toggle={toggle}
-                onEdit={(e) => (setFlash(''), setEditing(e))}
-                deleting={deleting}
-                setDeleting={(id) => (setActionError(''), setDeleting(id))}
-                onDelete={doDelete}
+                onView={(e) => (setFlash(''), setAdding(false), setViewing(e))}
               />
               {visible.length > shownCount && (
                 <div class="pe-more rpt-noprint">
@@ -402,19 +369,14 @@ interface RowsProps {
   columns: string[]
   hasRecords: boolean
   source: EntrySource
-  canEdit: boolean
-  canDelete: boolean
   detailsOpen: (id: string) => boolean
   toggle: (id: string) => void
-  onEdit: (e: Entry) => void
-  deleting: string | null
-  setDeleting: (id: string | null) => void
-  onDelete: (e: Entry) => void
+  onView: (e: Entry) => void
 }
 
 function Rows(p: RowsProps) {
   const cols = p.columns
-  const gridCols = `140px ${p.hasRecords ? 'minmax(0,1fr) ' : ''}${cols.map(() => 'minmax(0,1fr)').join(' ')} 150px${p.canEdit ? ' 40px' : ''}${p.canDelete ? ' 40px' : ''}`
+  const gridCols = `140px ${p.hasRecords ? 'minmax(0,1fr) ' : ''}${cols.map(() => 'minmax(0,1fr)').join(' ')} 150px 40px`
   return (
     <div class="pe-table" role="table" aria-label="Entries">
       <div class="pe-tr pe-th" role="row" style={{ gridTemplateColumns: gridCols }}>
@@ -426,8 +388,7 @@ function Rows(p: RowsProps) {
           </span>
         ))}
         <span role="columnheader">Recorded by</span>
-        {p.canEdit && <span role="columnheader" class="pe-icon-col">Edit</span>}
-        {p.canDelete && <span role="columnheader" class="pe-icon-col">Delete</span>}
+        <span role="columnheader" class="pe-icon-col rpt-noprint">View</span>
       </div>
       {p.entries.map((e) => {
         const open = p.detailsOpen(e.id)
@@ -447,28 +408,10 @@ function Rows(p: RowsProps) {
                 </span>
               ))}
               <span class="pe-cell pe-muted">{e.createdBy}</span>
-              {p.canEdit && (
-                <button type="button" class="pe-icon rpt-noprint" aria-label={`Edit the entry from ${when}`} title="Edit" onClick={() => p.onEdit(e)}>
-                  <PencilIcon />
-                </button>
-              )}
-              {p.canDelete && (
-                <button type="button" class="pe-icon rpt-noprint" aria-label={`Delete the entry from ${when}`} title="Delete" onClick={() => p.setDeleting(p.deleting === e.id ? null : e.id)}>
-                  <TrashIcon />
-                </button>
-              )}
+              <button type="button" class="pe-icon rpt-noprint" aria-label={`View the entry from ${when} (read only)`} title="View (read only)" onClick={() => p.onView(e)}>
+                <PencilIcon />
+              </button>
             </div>
-            {p.deleting === e.id && (
-              <div class="pe-confirm rpt-noprint" role="alert">
-                <span>Delete this entry? This cannot be undone.</span>
-                <button type="button" class="staff-button staff-button-primary" onClick={() => p.onDelete(e)}>
-                  Yes, delete it
-                </button>
-                <button type="button" class="staff-button" onClick={() => p.setDeleting(null)}>
-                  Keep it
-                </button>
-              </div>
-            )}
             {open && (
               <div class="pe-detail">
                 <dl class="pe-fields">
@@ -493,12 +436,59 @@ function Rows(p: RowsProps) {
   )
 }
 
-// ------------------------------------------------------------------ the form for a new or changed entry
+// ------------------------------------------------------------------ a saved entry, the whole form, read only
+
+/** A saved entry shown as the form it was filled in on, every box locked. Saved entries cannot be changed. */
+function EntryView({ source, fields, entry, onClose }: { source: EntrySource; fields: FormField[]; entry: Entry; onClose: () => void }) {
+  const shown = fields.filter((f) => !/^(creation|modified) datetime$/i.test(f.name))
+  const textOf = (name: string): string => entry.fields.find((x) => x.label === name)?.text ?? ''
+  const what = source.label.toLowerCase().replace(/s$/, '')
+  return (
+    <form class="pe-form pe-view" aria-label="Saved entry (read only)" onSubmit={(e) => e.preventDefault()}>
+      <h3>{`This ${what}`}</h3>
+      <p class="pe-readonly" role="status">
+        Read only. A saved entry cannot be changed.
+      </p>
+      <div class="pe-form-grid">
+        {shown.map((f) => {
+          const id = `pe-v-${f.id}`
+          const wide = f.control === 'memo'
+          const value = textOf(f.name)
+          return (
+            <div key={f.id} class={`pe-formrow${wide ? ' pe-formrow-wide' : ''}`}>
+              {f.control === 'checkbox' ? (
+                <label class="pe-check">
+                  <input type="checkbox" checked={/^(yes|true|checked)$/i.test(value)} disabled /> {f.name}
+                </label>
+              ) : (
+                <>
+                  <label for={id}>{f.name}</label>
+                  {wide ? <textarea id={id} rows={Math.min(8, Math.max(3, value.split('\n').length + 1))} value={value} readOnly /> : <input id={id} type="text" value={value} readOnly />}
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
+      <p class="pe-meta">
+        {entry.createdBy ? `Recorded by ${entry.createdBy}` : 'Recorded'}
+        {entry.createdAt ? ` on ${momentText(entry.createdAt)}` : ''}
+        {entry.modifiedAt && entry.modifiedAt !== entry.createdAt ? ` · Last changed ${entry.modifiedBy ? `by ${entry.modifiedBy} ` : ''}on ${momentText(entry.modifiedAt)}` : ''}
+      </p>
+      <div class="pe-form-actions">
+        <button type="button" class="staff-button staff-button-primary" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    </form>
+  )
+}
+
+// ------------------------------------------------------------------ the form for a new entry
 
 interface FormProps {
   source: EntrySource
   fields: FormField[]
-  entry: Entry | null
   recordId?: string
   presets?: Record<string, string>
   dateFieldName?: string
@@ -507,7 +497,7 @@ interface FormProps {
   onSaved: (message: string) => void
 }
 
-function EntryForm({ source, fields, entry, recordId, presets, dateFieldName, today, onCancel, onSaved }: FormProps) {
+function EntryForm({ source, fields, recordId, presets, dateFieldName, today, onCancel, onSaved }: FormProps) {
   const boxes: FormBox[] = useMemo(
     () =>
       fields
@@ -518,15 +508,13 @@ function EntryForm({ source, fields, entry, recordId, presets, dateFieldName, to
   const initial: Inputs = useMemo(() => {
     const out: Inputs = {}
     for (const b of boxes) {
-      const existing = entry?.fields.find((x) => x.label === b.name)
-      if (entry) out[b.id] = inputFromText(b.control, existing?.text ?? '', b.choices)
-      else if (presets?.[b.name] !== undefined) out[b.id] = presets[b.name]
+      if (presets?.[b.name] !== undefined) out[b.id] = presets[b.name]
       else if (b.control === 'checkbox') out[b.id] = false
       else if (b.control === 'date' && b.name === dateFieldName) out[b.id] = today
       else out[b.id] = ''
     }
     return out
-  }, [boxes, entry, presets, dateFieldName, today])
+  }, [boxes, presets, dateFieldName, today])
   const [inputs, setInputs] = useState<Inputs>(initial)
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [error, setError] = useState('')
@@ -539,19 +527,13 @@ function EntryForm({ source, fields, entry, recordId, presets, dateFieldName, to
     const found = validateInputs(boxes, inputs)
     setProblems(found)
     if (Object.keys(found).length > 0) return setError('Please fix the highlighted boxes.')
-    const values = valuesToSend(boxes, inputs, entry ? initial : undefined)
-    if (entry && Object.keys(values).length === 0) return onCancel()
-    if (!entry && Object.keys(valuesToSend(boxes, inputs, initial)).length === 0) return setError('Nothing has been filled in yet.')
+    const values = valuesToSend(boxes, inputs)
+    if (Object.keys(valuesToSend(boxes, inputs, initial)).length === 0) return setError('Nothing has been filled in yet.')
     setBusy(true)
     setError('')
     try {
-      if (entry) {
-        await updateEntry(entry.id, values, entry.version)
-        onSaved('Your changes were saved.')
-      } else {
-        await createEntry(source.formId, values, recordId)
-        onSaved('The new entry was saved.')
-      }
+      await createEntry(source.formId, values, recordId)
+      onSaved('The new entry was saved.')
     } catch (err) {
       setError(errorText(err))
       setBusy(false)
@@ -559,8 +541,8 @@ function EntryForm({ source, fields, entry, recordId, presets, dateFieldName, to
   }
 
   return (
-    <form class="pe-form" onSubmit={save} aria-label={entry ? 'Change entry' : 'New entry'}>
-      <h3>{entry ? `Change this ${source.label.toLowerCase().replace(/s$/, '')}` : `New ${source.label.toLowerCase().replace(/s$/, '')}`}</h3>
+    <form class="pe-form" onSubmit={save} aria-label="New entry">
+      <h3>{`New ${source.label.toLowerCase().replace(/s$/, '')}`}</h3>
       <div class="pe-form-grid">
         {boxes.map((b) => {
           const v = inputs[b.id]
