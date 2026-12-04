@@ -1,0 +1,245 @@
+.rb {
+  background: var(--db-surface-raised, #fff);
+  border: 1px solid var(--db-border-subtle, #dde3ea);
+  border-radius: var(--db-radius-panel, 6px);
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rb-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.rb-photo {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex: none;
+  border: 2px solid var(--db-border-subtle, #dde3ea);
+}
+
+.rb-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--db-status-info-soft, #eef4ff);
+  color: var(--db-status-info-ink, #0f52d6);
+  font-weight: 700;
+  font-size: 24px;
+}
+
+.rb-name {
+  margin: 0;
+  font-size: 1.7em;
+  line-height: 1.15;
+  color: var(--db-text-primary, #1b2430);
+}
+
+.rb-meta {
+  margin: 2px 0 0;
+  color: var(--db-text-primary, #1b2430);
+  font-weight: 600;
+}
+
+.rb-meta-soft {
+  color: var(--db-text-secondary, #5b6776);
+  font-weight: 400;
+}
+
+.rb-badge {
+  margin-left: 8px;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--db-status-warn-soft, #faefd9);
+  color: var(--db-status-warn-ink, #6e4607);
+  font-size: 0.8em;
+}
+
+.rb-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rb-flag {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  text-align: left;
+  min-width: 128px;
+  max-width: 260px;
+  padding: 7px 11px;
+  border-radius: var(--db-radius-panel, 6px);
+  border: 1px solid transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.rb-flag:hover,
+.rb-flag:focus-visible {
+  filter: brightness(0.96);
+  outline: 2px solid var(--db-status-info-ink, #0f52d6);
+  outline-offset: 1px;
+}
+
+.rb-flag-label {
+  font-size: 0.72em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+.rb-flag-value {
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.rb-flag-detail {
+  font-size: 0.78em;
+  opacity: 0.9;
+}
+
+.rb-flag-high {
+  background: var(--db-status-error-soft, #fbe3e4);
+  color: var(--db-status-error-ink, #8f1d22);
+  border-color: var(--db-status-error-border, #f1b9bb);
+}
+
+.rb-flag-warn {
+  background: var(--db-status-warn-soft, #faefd9);
+  color: var(--db-status-warn-ink, #6e4607);
+  border-color: #ecd29b;
+}
+
+.rb-flag-ok {
+  background: var(--db-status-ok-soft, #dff3e8);
+  color: var(--db-status-ok-ink, #155c39);
+  border-color: #b7e0c8;
+}
+
+.rb-flag-info {
+  background: var(--db-status-info-soft, #eef4ff);
+  color: var(--db-status-info-ink, #0f52d6);
+  border-color: var(--db-status-info-border, #b9d3ff);
+}
+
+.rb-loading,
+.rb-problem {
+  margin: 0;
+  color: var(--db-text-secondary, #5b6776);
+}
+
+.rb-problem {
+  color: var(--db-status-error-ink, #8f1d22);
+}
+
+.rb-jump {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 0;
+  background: var(--db-surface-base, #f4f6f9);
+}
+
+.rb-jump button {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--db-border-strong, #c5cdd8);
+  background: var(--db-surface-raised, #fff);
+  color: var(--db-text-primary, #1b2430);
+  cursor: pointer;
+}
+
+.rb-jump button:hover,
+.rb-jump button:focus-visible {
+  border-color: var(--db-status-info-ink, #0f52d6);
+  color: var(--db-status-info-ink, #0f52d6);
+}
+
+.rb-jump .rb-print {
+  margin-left: auto;
+}
+
+/* At a glance and the sections below it */
+.rr-wide {
+  max-width: 1080px;
+}
+
+.rr-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: 56px;
+}
+
+.rr-section > h2 {
+  margin: 8px 0 0;
+  font-size: 1.15em;
+  color: var(--db-text-primary, #1b2430);
+}
+
+.rr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+.rr-grid > .resident-record-card {
+  margin: 0;
+}
+
+.rr-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rr-lines li {
+  display: flex;
+  flex-direction: column;
+}
+
+.rr-lines .rr-sub {
+  color: var(--db-text-secondary, #5b6776);
+  font-size: 0.9em;
+}
+
+.rr-more {
+  margin: 8px 0 0;
+  font-size: 0.9em;
+}
+
+.rr-more button {
+  font: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--db-text-link, #1d6fe0);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+@media print {
+  .rb-jump,
+  .rr-more {
+    display: none !important;
+  }
+
+  .rb {
+    break-inside: avoid;
+  }
+}

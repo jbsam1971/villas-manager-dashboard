@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { fetchResidentProfile } from '../lib/residentProfile.ts'
 import type { ResidentProfile as Profile } from '../lib/residentProfile.ts'
@@ -6,7 +6,11 @@ import { fetchResidentLists } from '../lib/residentRecords.ts'
 import type { ResidentRow } from '../lib/residentRecords.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
-import { ResidentProfileCards } from './ResidentRecord.tsx'
+import { AllergiesCard, CareTeamCard, ContactsCard, DemographicsCard, DiagnosesCard, AdmissionCard, VitalsCard } from './ResidentRecord.tsx'
+import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
+import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
+import { bannerFacts } from '../lib/residentSummary.ts'
+import { toIso } from '../lib/roomRules.ts'
 import './ResidentRecord.css'
 
 type LoadState =
@@ -14,7 +18,6 @@ type LoadState =
   | { status: 'error'; message: string; code?: string }
   | { status: 'ready'; row: ResidentRow | null; former: boolean; profile: Profile }
 
-const shortDate = (d: Date | null): string => (d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '—')
 
 /** A resident's profile by record id. Used for former residents and for active residents who are not in a room yet. */
 export function ResidentProfile({ id }: { id?: string }) {
@@ -69,19 +72,41 @@ export function ResidentProfile({ id }: { id?: string }) {
     )
   }
 
+  return <ProfileBody recordId={recordId} row={row} former={former} profile={profile} />
+}
+
+function ProfileBody({ recordId, row, former, profile }: { recordId: string; row: ResidentRow; former: boolean; profile: Profile }) {
+  const safety = useSafety(recordId)
+  const flags = useFlags(safety, profile)
+  const today = useMemo(() => toIso(new Date()), [])
+  const top = bannerFacts(profile.demographics?.birthDate ?? null, row.admitted ? row.admitted.toLocaleDateString('en-US') : null, today)
   return (
-    <div class="resident-record-page">
+    <div class="resident-record-page rr-wide">
       <Link class="resident-record-back-link" href={former ? '/residents/former' : '/residents'}>
         ‹ {former ? 'Former Residents' : 'Active Residents'}
       </Link>
-      <div class="resident-record-card resident-record-header-card">
-        <h2 class="resident-record-name">{row.name}</h2>
-        <p class="resident-record-meta">
-          <span>{former ? 'Former resident' : row.room ?? 'No room assigned yet'}</span>
-          {row.admitted && <span> · Moved in {shortDate(row.admitted)}</span>}
-        </p>
-      </div>
-      <ResidentProfileCards profile={profile} />
+      <ResidentBanner name={row.name} where={former ? 'Former resident' : row.room ?? 'No room assigned yet'} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
+      <JumpBar only={['rr-glance', 'rr-health', 'rr-people']} />
+      <section id="rr-glance" class="rr-section" aria-label="At a glance">
+        <GlanceCards profile={profile} facts={safety.facts} />
+      </section>
+      <section id="rr-health" class="rr-section" aria-label="Health">
+        <h2>Health</h2>
+        <div class="rr-grid">
+          <AllergiesCard profile={profile} />
+          <DiagnosesCard profile={profile} />
+          <VitalsCard profile={profile} />
+          <DemographicsCard profile={profile} />
+        </div>
+      </section>
+      <section id="rr-people" class="rr-section" aria-label="People">
+        <h2>People</h2>
+        <div class="rr-grid">
+          <ContactsCard profile={profile} />
+          <CareTeamCard profile={profile} />
+          <AdmissionCard profile={profile} />
+        </div>
+      </section>
     </div>
   )
 }

@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useMemo, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import { LazyEntryPanel, useRecordId } from '../components/EntryPanel.tsx'
 import { sourceByKey } from '../lib/entries/sources.ts'
 import { fetchResidentBillings } from '../lib/billing.ts'
-import type { ResidentBillingsResult } from '../lib/billing.ts'
+import type { ResidentBilling, ResidentBillingsResult } from '../lib/billing.ts'
 import { fetchResidentProfile } from '../lib/residentProfile.ts'
 import type {
   ResidentProfile,
@@ -12,6 +12,11 @@ import type {
   VitalSignsEntry,
 } from '../lib/residentProfile.ts'
 import { formatBeds } from '../lib/rooms.ts'
+import type { Room } from '../lib/rooms.ts'
+import { bannerFacts } from '../lib/residentSummary.ts'
+import { toIso } from '../lib/roomRules.ts'
+import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
+import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
@@ -160,91 +165,131 @@ function VitalSignsSection({ vitalSigns }: { vitalSigns: VitalSignsEntry[] }) {
   )
 }
 
-/** The profile sections of a resident (demographics, admissions, diagnoses, allergies, vital signs, care team, contacts). */
-export function ResidentProfileCards({ profile }: { profile: ResidentProfile }) {
+type P = { profile: ResidentProfile }
+
+const card = 'resident-record-card resident-record-section-card'
+
+export function DemographicsCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Demographics</h3>
+      <FieldList
+        fields={[
+          { label: 'Gender', value: profile.demographics?.gender ?? null },
+          { label: 'Birth Date', value: profile.demographics?.birthDate ?? null },
+          { label: 'Religion', value: profile.demographics?.religion ?? null },
+          { label: 'Marital Status', value: profile.demographics?.maritalStatus ?? null },
+          { label: 'Hospital', value: profile.demographics?.hospital ?? null },
+        ]}
+        emptyText="No demographic information recorded."
+      />
+    </div>
+  )
+}
+
+export function AdmissionCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Admission</h3>
+      <EntryList
+        items={profile.admissions.map((a: AdmissionEntry, i) => ({
+          key: i,
+          primary: a.dateTime || null,
+          details: [{ label: 'Admission Type', value: a.admissionType }],
+        }))}
+        emptyText="No admission records."
+      />
+    </div>
+  )
+}
+
+export function DiagnosesCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Diagnoses</h3>
+      <EntryList
+        items={profile.diagnoses.map((d, i) => ({
+          key: i,
+          primary: d.diagnosis ? (d.isPrimary ? `${d.diagnosis} (Primary)` : d.diagnosis) : null,
+          details: [
+            { label: 'Start', value: d.start },
+            { label: 'End', value: d.end },
+          ],
+        }))}
+        emptyText="No diagnoses recorded."
+      />
+    </div>
+  )
+}
+
+export function AllergiesCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Allergies</h3>
+      <AllergiesSection allergies={profile.allergies} />
+    </div>
+  )
+}
+
+export function VitalsCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Vital Signs</h3>
+      <VitalSignsSection vitalSigns={profile.vitalSigns} />
+    </div>
+  )
+}
+
+export function CareTeamCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Care Team</h3>
+      <EntryList
+        items={profile.providers.map((p, i) => ({
+          key: i,
+          primary: p.provider,
+          details: [{ label: 'Role', value: p.role }],
+        }))}
+        emptyText="No care team members recorded."
+      />
+    </div>
+  )
+}
+
+export function ContactsCard({ profile }: P) {
+  return (
+    <div class={card}>
+      <h3>Contacts</h3>
+      <EntryList
+        items={profile.contacts.map((c, i) => ({
+          key: c.contactOrder ?? i,
+          primary: c.fullName,
+          details: [
+            { label: 'Relationship', value: c.relationship },
+            { label: 'Type', value: c.contactType },
+            { label: 'Home', value: c.homePhone },
+            { label: 'Cell', value: c.cellPhone },
+            { label: 'Work', value: c.workPhone },
+            { label: 'Email', value: c.email },
+          ],
+        }))}
+        emptyText="No contacts recorded."
+      />
+    </div>
+  )
+}
+
+/** The profile sections of a resident, in the order the older pages show them (used for former residents). */
+export function ResidentProfileCards({ profile }: P) {
   return (
     <>
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Demographics</h3>
-        <FieldList
-          fields={[
-            { label: 'Gender', value: profile.demographics?.gender ?? null },
-            { label: 'Birth Date', value: profile.demographics?.birthDate ?? null },
-            { label: 'Religion', value: profile.demographics?.religion ?? null },
-            { label: 'Marital Status', value: profile.demographics?.maritalStatus ?? null },
-            { label: 'Hospital', value: profile.demographics?.hospital ?? null },
-          ]}
-          emptyText="No demographic information recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Admission</h3>
-        <EntryList
-          items={profile.admissions.map((a: AdmissionEntry, i) => ({
-            key: i,
-            primary: a.dateTime || null,
-            details: [{ label: 'Admission Type', value: a.admissionType }],
-          }))}
-          emptyText="No admission records."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Diagnoses</h3>
-        <EntryList
-          items={profile.diagnoses.map((d, i) => ({
-            key: i,
-            primary: d.diagnosis ? (d.isPrimary ? `${d.diagnosis} (Primary)` : d.diagnosis) : null,
-            details: [
-              { label: 'Start', value: d.start },
-              { label: 'End', value: d.end },
-            ],
-          }))}
-          emptyText="No diagnoses recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Allergies</h3>
-        <AllergiesSection allergies={profile.allergies} />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Vital Signs</h3>
-        <VitalSignsSection vitalSigns={profile.vitalSigns} />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Care Team</h3>
-        <EntryList
-          items={profile.providers.map((p, i) => ({
-            key: i,
-            primary: p.provider,
-            details: [{ label: 'Role', value: p.role }],
-          }))}
-          emptyText="No care team members recorded."
-        />
-      </div>
-
-      <div class="resident-record-card resident-record-section-card">
-        <h3>Contacts</h3>
-        <EntryList
-          items={profile.contacts.map((c, i) => ({
-            key: c.contactOrder ?? i,
-            primary: c.fullName,
-            details: [
-              { label: 'Relationship', value: c.relationship },
-              { label: 'Type', value: c.contactType },
-              { label: 'Home', value: c.homePhone },
-              { label: 'Cell', value: c.cellPhone },
-              { label: 'Work', value: c.workPhone },
-              { label: 'Email', value: c.email },
-            ],
-          }))}
-          emptyText="No contacts recorded."
-        />
-      </div>
+      <DemographicsCard profile={profile} />
+      <AdmissionCard profile={profile} />
+      <DiagnosesCard profile={profile} />
+      <AllergiesCard profile={profile} />
+      <VitalsCard profile={profile} />
+      <CareTeamCard profile={profile} />
+      <ContactsCard profile={profile} />
     </>
   )
 }
@@ -322,29 +367,65 @@ export function ResidentRecord({ id }: { id?: string }) {
 
   const room = rooms.find((r) => r.roomName === billing.roomName)
 
+  return <RecordBody id={id ?? ''} billing={billing} room={room} profile={profile} />
+}
+
+/** An active resident's whole record on one page: banner and alerts, a jump bar, then the sections. */
+function RecordBody({ id, billing, room, profile }: { id: string; billing: ResidentBilling; room: Room | undefined; profile: ResidentProfile }) {
+  const safety = useSafety(id, id)
+  const flags = useFlags(safety, profile)
+  const today = useMemo(() => toIso(new Date()), [])
+  const admitted = profile.admissions.find((a) => a.admissionType === 'Admission')?.dateTime ?? profile.admissions[0]?.dateTime ?? null
+  const top = bannerFacts(profile.demographics?.birthDate ?? null, admitted, today)
+
   return (
-    <div class="resident-record-page">
-      <div class="resident-record-card resident-record-header-card">
-        <h2 class="resident-record-name">{billing.residentName}</h2>
-        <p class="resident-record-meta">
-          <span>{billing.roomName}</span>
-          {room && <span> · {formatBeds(room)}</span>}
-        </p>
-      </div>
-      <div class="resident-record-card resident-record-billing-card">
-        <h3>Billing</h3>
-        <div class="resident-record-charges">
-          <ChargeBreakdown billing={billing} />
-        </div>
-        <div class="resident-record-total">
-          <span class="resident-record-total-label">Total</span>
-          <span class="resident-record-total-value">{formatMoney(billing.total)}</span>
-        </div>
-      </div>
+    <div class="resident-record-page rr-wide">
+      <ResidentBanner name={billing.residentName} where={`${billing.roomName}${room ? ` · ${formatBeds(room)}` : ''}`} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
+      <JumpBar />
 
-      <ResidentProfileCards profile={profile} />
+      <section id="rr-glance" class="rr-section" aria-label="At a glance">
+        <GlanceCards profile={profile} facts={safety.facts} billingTotal={formatMoney(billing.total)} />
+      </section>
 
-      <ResidentEntries entryId={id} />
+      <section id="rr-health" class="rr-section" aria-label="Health">
+        <h2>Health</h2>
+        <div class="rr-grid">
+          <AllergiesCard profile={profile} />
+          <DiagnosesCard profile={profile} />
+          <VitalsCard profile={profile} />
+          <DemographicsCard profile={profile} />
+        </div>
+      </section>
+
+      <section id="rr-people" class="rr-section" aria-label="People">
+        <h2>People</h2>
+        <div class="rr-grid">
+          <ContactsCard profile={profile} />
+          <CareTeamCard profile={profile} />
+        </div>
+      </section>
+
+      <section id="rr-billing" class="rr-section" aria-label="Room and billing">
+        <h2>Room and billing</h2>
+        <div class="rr-grid">
+          <AdmissionCard profile={profile} />
+          <div class="resident-record-card resident-record-billing-card">
+            <h3>Billing</h3>
+            <div class="resident-record-charges">
+              <ChargeBreakdown billing={billing} />
+            </div>
+            <div class="resident-record-total">
+              <span class="resident-record-total-label">Total</span>
+              <span class="resident-record-total-value">{formatMoney(billing.total)}</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section id="rr-history" class="rr-section" aria-label="Past entries">
+        <h2>Past entries</h2>
+        <ResidentEntries entryId={id} />
+      </section>
     </div>
   )
 }
