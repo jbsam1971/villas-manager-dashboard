@@ -22,6 +22,17 @@ export interface MoneyRoom {
   market: number | null
   /** The day a room that is out of the count is expected back ("2027-01-15"), or ''. */
   expectedBack: string
+  /** Why a room is out of the count ("Renovation or repair"), when known. */
+  reason?: string
+}
+
+/** A room that is out of the count: its market rate is not part of "could collect". */
+export interface OfflineRoom {
+  id: string
+  name: string
+  market: number | null
+  reason: string
+  expectedBack: string
 }
 
 export interface RoomLine {
@@ -49,12 +60,16 @@ export interface Snapshot {
   /** Counted rooms with no market rate: they add nothing to "potential" until one is set. */
   countedWithoutMarket: number
   lines: RoomLine[]
+  /** Rooms out of the count, with the market rate they would add if they were back. */
+  offline: OfflineRoom[]
+  offlineMarket: number
 }
 
 const sum = (xs: number[]): number => xs.reduce((a, b) => a + b, 0)
 
 export function revenueSnapshot(rooms: MoneyRoom[], ratesByRoom: Map<string, RateSet[]>, day: string): Snapshot {
   const counted = rooms.filter((r) => r.counts)
+  const offline: OfflineRoom[] = rooms.filter((r) => !r.counts).map((r) => ({ id: r.id, name: r.name, market: r.market, reason: r.reason ?? '', expectedBack: r.expectedBack }))
   const lines: RoomLine[] = counted.map((r) => {
     const charged = rateInEffect(ratesByRoom.get(r.id) ?? [], day)?.rate ?? null
     return { id: r.id, name: r.name, occupied: r.occupied, market: r.market, charged, discount: r.occupied && r.market !== null && charged !== null ? r.market - charged : null }
@@ -77,6 +92,8 @@ export function revenueSnapshot(rooms: MoneyRoom[], ratesByRoom: Map<string, Rat
     occupiedWithoutCharge: occupied.filter((l) => l.charged === null).length,
     countedWithoutMarket: counted.filter((r) => r.market === null).length,
     lines,
+    offline,
+    offlineMarket: sum(offline.map((o) => o.market ?? 0)),
   }
 }
 

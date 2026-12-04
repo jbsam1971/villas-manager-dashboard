@@ -163,3 +163,14 @@
     break-inside: avoid;
   }
 }
+
+.rv-card-offline {
+  background: var(--ink-050);
+}
+
+.rv-offline-list {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--db-text-secondary);
+}

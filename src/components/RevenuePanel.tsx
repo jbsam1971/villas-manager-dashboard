@@ -10,12 +10,13 @@ import type { RateSet } from '../lib/roomRates.ts'
 import { forecast, percent, revenueSnapshot, wholeMoney } from '../lib/revenue.ts'
 import type { MoneyRoom } from '../lib/revenue.ts'
 import { toIso } from '../lib/roomRules.ts'
+import { dateText } from '../lib/reports/format.ts'
 import './revenuePanel.css'
 
 type State = { status: 'loading' } | { status: 'error'; message: string } | { status: 'ready'; rooms: Room[]; sets: RateSet[] }
 
 export const toMoneyRooms = (rooms: Room[]): MoneyRoom[] =>
-  rooms.map((r) => ({ id: r.id, name: r.roomName, counts: r.countsInCensus, occupied: r.residentTopIds.length > 0, market: r.marketRate, expectedBack: r.outOfCountExpectedBack }))
+  rooms.map((r) => ({ id: r.id, name: r.roomName, counts: r.countsInCensus, occupied: r.residentTopIds.length > 0, market: r.marketRate, expectedBack: r.outOfCountExpectedBack, reason: r.outOfCountReason ?? '' }))
 
 export function RevenuePanel() {
   const [state, setState] = useState<State>({ status: 'loading' })
@@ -77,6 +78,28 @@ export function RevenuePanel() {
               <span class="rv-label">Lost to rates under market</span>
               <span class="rv-value">{wholeMoney(calc.snap.discountGap)}</span>
               <span class="rv-sub">occupied rooms charged less than market</span>
+            </div>
+            <div class="rv-card rv-card-offline">
+              <span class="rv-label">Off line rooms</span>
+              <span class="rv-value">{wholeMoney(calc.snap.offlineMarket)}</span>
+              <span class="rv-sub">
+                {calc.snap.offline.length === 0
+                  ? 'No rooms are off line. Every room counts.'
+                  : `market rate of ${calc.snap.offline.length} ${calc.snap.offline.length === 1 ? 'room' : 'rooms'} not counted above`}
+              </span>
+              {calc.snap.offline.length > 0 && (
+                <ul class="rv-offline-list">
+                  {calc.snap.offline.map((o) => (
+                    <li key={o.id}>
+                      <Link href={`/rooms/${encodeURIComponent(o.id)}`}>Room {o.name}</Link>
+                      {' '}
+                      {o.market !== null ? wholeMoney(o.market) : 'no market rate'}
+                      {o.reason ? ` · ${o.reason}` : ''}
+                      {o.expectedBack ? ` · back ${dateText(o.expectedBack)}` : ''}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           </div>
 

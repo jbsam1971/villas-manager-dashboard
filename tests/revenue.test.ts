@@ -80,6 +80,16 @@ test('forecast months roll over the year end', () => {
   assert.deepEqual(f.map((m) => m.day), ['2026-11-20', '2026-12-01', '2027-01-01'])
 })
 
+test('rooms out of the count are listed with the market rate they would add, and stay out of could-collect', () => {
+  const rooms = [room('a', 3000, true), room('x', 3565, false, { counts: false, reason: 'Renovation or repair', expectedBack: '2027-02-10' }), room('y', null, false, { counts: false })]
+  const s = revenueSnapshot(rooms, new Map(), TODAY)
+  assert.equal(s.potential, 3000, 'off line rooms are not in could-collect')
+  assert.equal(s.offline.length, 2)
+  assert.equal(s.offlineMarket, 3565, 'a room with no market rate adds nothing')
+  assert.deepEqual(s.offline[0], { id: 'x', name: 'x', market: 3565, reason: 'Renovation or repair', expectedBack: '2027-02-10' })
+  assert.equal(revenueSnapshot([room('a', 1000, true)], new Map(), TODAY).offlineMarket, 0)
+})
+
 test('money reads naturally', () => {
   assert.equal(wholeMoney(12500), '$12,500')
   assert.equal(wholeMoney(-499.6), '-$500')
