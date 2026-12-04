@@ -1,6 +1,6 @@
 // Tests for when a left-menu group shows its links (src/lib/navGroup.ts). Plain Node, no platform.
 import assert from 'node:assert/strict'
-import { afterClick, groupOfPath, groupOpen } from '../src/lib/navGroup.ts'
+import { afterClick, groupOfPath, groupOpen, HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from '../src/lib/navGroup.ts'
 import type { NavGroupState } from '../src/lib/navGroup.ts'
 
 let passed = 0
@@ -47,6 +47,12 @@ test('the group you are in can be closed by clicking, and reopens by hovering af
   assert.deepEqual(next, { pinned: false, hoverBlocked: true })
   assert.equal(groupOpen(state({ active: true, pinned: false })), false)
   assert.equal(groupOpen(state({ active: true, pinned: false, hover: true })), true)
+})
+
+test('the menu waits before it opens and is slow to close, so it does not jump as the mouse passes over it', () => {
+  assert.ok(HOVER_OPEN_DELAY_MS >= 250, 'resting on a heading opens it, passing over does not')
+  assert.ok(HOVER_CLOSE_DELAY_MS >= 600, 'drifting off for a moment does not close it')
+  assert.ok(HOVER_CLOSE_DELAY_MS > HOVER_OPEN_DELAY_MS)
 })
 
 test('addresses map to their menu group; query text and look-alike addresses do not confuse it', () => {

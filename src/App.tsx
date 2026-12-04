@@ -142,8 +142,8 @@ export function App() {
   const onActiveProviders = !onFormerProviders && (path === '/providers' || (path.startsWith('/providers/') && path !== '/providers/new'))
   const onFormerResidents = path === '/residents/former' || (path.startsWith('/residents/') && path.includes('from=former'))
   const onActiveResidents = !onFormerResidents && (path === '/residents' || (path.startsWith('/residents/') && path !== '/residents/new'))
-  // Rooms covers the list and each room's page; Add New Room is its own page.
-  const onRooms = path === '/rooms' || (path.startsWith('/rooms/') && path !== '/rooms/new')
+  // Rooms covers the list, each room's page and Add New Room (a button on the list, not a menu link).
+  const onRooms = path === '/rooms' || path.startsWith('/rooms/')
   const onActiveStaff = path === '/staff' || (path.startsWith('/staff/') && path !== '/staff/discharged' && path !== '/staff/new')
 
   return (
@@ -225,10 +225,6 @@ export function App() {
                 <Link href="/rooms" class={`db-nav-sublink${onRooms ? ' active' : ''}`}>
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
                   Rooms
-                </Link>
-                <Link href="/rooms/new" class={`db-nav-sublink${path === '/rooms/new' ? ' active' : ''}`}>
-                  <span class="db-nav-sublink-dot" aria-hidden="true" />
-                  Add New Room
                 </Link>
               </NavGroup>
               <NavGroup icon={<IconProviders />} label="Providers" active={menuGroup === 'providers'}>

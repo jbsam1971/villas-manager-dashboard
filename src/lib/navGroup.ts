@@ -5,6 +5,13 @@
 // - The group holding the page you are on starts open, so you can see where you are; clicking it closes it.
 // - A group the person opened or closed by clicking keeps that choice until they go to a page in another group.
 
+/**
+ * How long the mouse has to rest on a heading before its links open, and how long it can be away before they close again.
+ * Both are deliberately slow so brushing past a heading, or drifting off the edge for a moment, does not make the menu jump.
+ */
+export const HOVER_OPEN_DELAY_MS = 350
+export const HOVER_CLOSE_DELAY_MS = 800
+
 export interface NavGroupState {
   /** What a click chose: true = open, false = closed, null = no choice yet (follow the page you are on). */
   pinned: boolean | null

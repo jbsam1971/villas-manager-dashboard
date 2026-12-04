@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { afterClick, groupOpen } from '../lib/navGroup.ts'
+import { afterClick, groupOpen, HOVER_CLOSE_DELAY_MS, HOVER_OPEN_DELAY_MS } from '../lib/navGroup.ts'
 
 function Chevron() {
   return (
@@ -19,13 +19,20 @@ export function NavGroup({ icon, label, active, children }: { icon: ComponentChi
   const [hover, setHover] = useState(false)
   const [hoverBlocked, setHoverBlocked] = useState(false)
   const leaveTimer = useRef<number | undefined>(undefined)
+  const enterTimer = useRef<number | undefined>(undefined)
   const id = `nav-group-${label.toLowerCase().replace(/[^a-z]+/g, '-')}`
 
   // Going to a page in this group puts it back to "open because you are here".
   useEffect(() => {
     if (active) setPinned(null)
   }, [active])
-  useEffect(() => () => window.clearTimeout(leaveTimer.current), [])
+  useEffect(
+    () => () => {
+      window.clearTimeout(leaveTimer.current)
+      window.clearTimeout(enterTimer.current)
+    },
+    []
+  )
 
   const state = { pinned, active, hover, hoverBlocked }
   const open = groupOpen(state)
@@ -35,14 +42,17 @@ export function NavGroup({ icon, label, active, children }: { icon: ComponentChi
       class="db-nav-groupwrap"
       onMouseEnter={() => {
         window.clearTimeout(leaveTimer.current)
-        setHover(true)
+        // The mouse has to rest here a moment before the links open, so passing over a heading does not open it.
+        window.clearTimeout(enterTimer.current)
+        enterTimer.current = window.setTimeout(() => setHover(true), HOVER_OPEN_DELAY_MS)
       }}
       onMouseLeave={() => {
-        // A short pause so brushing past the edge does not snap the links shut.
+        window.clearTimeout(enterTimer.current)
+        // A long pause so drifting off the edge does not snap the links shut.
         leaveTimer.current = window.setTimeout(() => {
           setHover(false)
           setHoverBlocked(false)
-        }, 160)
+        }, HOVER_CLOSE_DELAY_MS)
       }}
     >
       <button

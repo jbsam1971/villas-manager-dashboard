@@ -199,7 +199,7 @@
 
 .db-nav-chevron {
   color: #c6d4e6;
-  transition: transform 0.18s ease;
+  transition: transform 0.3s ease;
 }
 
 .db-nav-group[aria-expanded='true'] .db-nav-chevron {
@@ -210,13 +210,13 @@
   display: grid;
   grid-template-rows: 0fr;
   visibility: hidden;
-  transition: grid-template-rows 0.18s ease, visibility 0s linear 0.18s;
+  transition: grid-template-rows 0.3s ease, visibility 0s linear 0.3s;
 }
 
 .db-nav-sub[data-open='true'] {
   grid-template-rows: 1fr;
   visibility: visible;
-  transition: grid-template-rows 0.18s ease, visibility 0s;
+  transition: grid-template-rows 0.3s ease, visibility 0s;
 }
 
 .db-nav-sub-inner {
