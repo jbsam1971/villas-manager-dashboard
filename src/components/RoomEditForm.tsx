@@ -2,7 +2,7 @@
 // Only what was changed is saved; the date and a note are tucked away (the date is today unless changed).
 
 import { useState } from 'preact/hooks'
-import { route } from 'preact-router'
+import { Link, route } from 'preact-router'
 import { currentUserName } from '../lib/currentUser.ts'
 import { setFlash } from '../lib/flash.ts'
 import { applyRoomEdit, planRoomEdit, PartialSaveError } from '../lib/roomEdit.ts'
@@ -44,12 +44,16 @@ export function RoomEditForm({ room, today, sets, onRefresh }: { room: Room; tod
     setErrors(plan.errors)
     if (plan.errors.effective) setMore(true)
     if (Object.keys(plan.errors).length > 0) return
-    if (plan.steps.length === 0) return setProblem('Nothing has been changed yet.')
+    if (plan.steps.length === 0) return setProblem('Nothing has been changed yet. Type a new amount, then press Save, or use Back to Rooms.')
     setBusy(true)
     try {
       const done = await applyRoomEdit(room, plan.steps, v, (await currentUserName()) ?? '')
       setFlash(`Room ${room.roomName}: ${cap(done.join('; '))}.`)
       route('/rooms')
+      // Belt and braces: if the page somehow did not move on, take the browser there.
+      setTimeout(() => {
+        if (location.pathname !== '/rooms') location.assign('/rooms')
+      }, 1500)
     } catch (e) {
       setProblem(e instanceof Error ? e.message : String(e))
       if (e instanceof PartialSaveError) onRefresh()
@@ -148,6 +152,9 @@ export function RoomEditForm({ room, today, sets, onRefresh }: { room: Room; tod
           <button type="submit" class="staff-button staff-button-primary" disabled={busy}>
             {busy ? 'Saving…' : 'Save'}
           </button>
+          <Link class="staff-button" href="/rooms">
+            Back to Rooms
+          </Link>
         </div>
       </form>
     </section>
