@@ -7,7 +7,9 @@ import type { ResidentRow } from '../lib/residentRecords.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { AllergiesCard, CareTeamCard, DemographicsCard, DiagnosesCard, AdmissionCard, VitalsCard } from './ResidentRecord.tsx'
-import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
+import { ResidentBanner } from '../components/ResidentBanner.tsx'
+import { RecordLayout } from '../components/RecordLayout.tsx'
+import { AboutMeSection, ChangesSection, CoverageSection, ImmunizationsCard, LatestActivityCard, TimelineSection, useLife, useTimeline } from '../components/ResidentLife.tsx'
 import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
 import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../components/ResidentCare.tsx'
 import { bannerFacts } from '../lib/residentSummary.ts'
@@ -79,6 +81,8 @@ export function ResidentProfile({ id }: { id?: string }) {
 function ProfileBody({ recordId, row, former, profile }: { recordId: string; row: ResidentRow; former: boolean; profile: Profile }) {
   const safety = useSafety(recordId)
   const care = useCare(recordId)
+  const life = useLife(recordId)
+  const events = useTimeline(life)
   const flags = useFlags(safety, profile, care)
   const today = useMemo(() => toIso(new Date()), [])
   const top = bannerFacts(profile.demographics?.birthDate ?? null, row.admitted ? row.admitted.toLocaleDateString('en-US') : null, today)
@@ -88,22 +92,45 @@ function ProfileBody({ recordId, row, former, profile }: { recordId: string; row
         ‹ {former ? 'Former Residents' : 'Active Residents'}
       </Link>
       <ResidentBanner name={row.name} where={former ? 'Former resident' : row.room ?? 'No room assigned yet'} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
-      <JumpBar only={['rr-glance', 'rr-health', 'rr-people', 'rr-care', 'rr-safety']} />
-      <section id="rr-glance" class="rr-section" aria-label="At a glance">
-        <GlanceCards profile={profile} facts={safety.facts} />
-      </section>
-      <section id="rr-health" class="rr-section" aria-label="Health">
-        <h2>Health</h2>
-        <div class="rr-grid">
-          <AllergiesCard profile={profile} />
-          <DiagnosesCard profile={profile} />
-          <VitalsCard profile={profile} />
-          <DemographicsCard profile={profile} />
-        </div>
-      </section>
-      <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<><CareTeamCard profile={profile} /><AdmissionCard profile={profile} /></>} />
-      <CarePlanSection care={care} today={today} />
-      <SafetySection care={care} facts={safety.facts} today={today} />
+      <RecordLayout
+        panels={{
+          overview: (
+            <>
+              <section id="rr-glance" class="rr-section" aria-label="At a glance">
+                <GlanceCards profile={profile} facts={safety.facts} />
+              </section>
+              <LatestActivityCard life={life} events={events} />
+            </>
+          ),
+          health: (
+            <section id="rr-health" class="rr-section" aria-label="Health">
+              <h2>Health</h2>
+              <div class="rr-grid">
+                <AllergiesCard profile={profile} />
+                <DiagnosesCard profile={profile} />
+                <VitalsCard profile={profile} />
+                <DemographicsCard profile={profile} />
+                <ImmunizationsCard life={life} today={today} />
+              </div>
+            </section>
+          ),
+          care: (
+            <>
+              <CarePlanSection care={care} today={today} />
+              <SafetySection care={care} facts={safety.facts} today={today} />
+            </>
+          ),
+          about: <AboutMeSection life={life} />,
+          people: <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<><CareTeamCard profile={profile} /><AdmissionCard profile={profile} /></>} />,
+          timeline: <TimelineSection life={life} events={events} />,
+          records: (
+            <>
+              <CoverageSection life={life} care={care} />
+              <ChangesSection life={life} />
+            </>
+          ),
+        }}
+      />
     </div>
   )
 }

@@ -4,20 +4,12 @@
 import type { Flag } from '../lib/residentSummary.ts'
 import './residentBanner.css'
 
-export const SECTIONS: Array<{ id: string; label: string }> = [
-  { id: 'rr-glance', label: 'At a glance' },
-  { id: 'rr-health', label: 'Health' },
-  { id: 'rr-people', label: 'People and legal' },
-  { id: 'rr-care', label: 'Care plan' },
-  { id: 'rr-safety', label: 'Safety' },
-  { id: 'rr-billing', label: 'Room and billing' },
-  { id: 'rr-history', label: 'Past entries' },
-]
-
-/** Scrolls to a section of the page. (Plain buttons, not # links, so the page router is not involved.) */
+/**
+ * Asks the record to show a part of itself: the layout (RecordLayout.tsx) opens the group that holds it and scrolls to it.
+ * (An event, not a # link, so the page router is not involved.)
+ */
 export function jumpTo(target: string): void {
-  const el = document.getElementById(target.startsWith('rr-') ? target : `rr-${target}`)
-  el?.scrollIntoView({ behavior: 'auto', block: 'start' })
+  window.dispatchEvent(new CustomEvent('rr-goto', { detail: target }))
 }
 
 const initials = (name: string): string =>
@@ -72,21 +64,5 @@ export function ResidentBanner({ name, where, ageText, stayText, photoUrl, flags
         )}
       </div>
     </header>
-  )
-}
-
-/** The jump bar under the banner: one click to any part of the record. */
-export function JumpBar({ only }: { only?: string[] }) {
-  return (
-    <nav class="rb-jump" aria-label="Sections of this record">
-      {SECTIONS.filter((s) => !only || only.includes(s.id)).map((s) => (
-        <button key={s.id} type="button" onClick={() => jumpTo(s.id)}>
-          {s.label}
-        </button>
-      ))}
-      <button type="button" class="rb-print" onClick={() => window.print()}>
-        Print
-      </button>
-    </nav>
   )
 }

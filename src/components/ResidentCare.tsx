@@ -39,11 +39,11 @@ const longDate = (s: string | null): string => {
   return d ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : ''
 }
 
-function Pill({ tone, children }: { tone: 'high' | 'warn' | 'ok' | 'info'; children: preact.ComponentChildren }) {
+export function Pill({ tone, children }: { tone: 'high' | 'warn' | 'ok' | 'info'; children: preact.ComponentChildren }) {
   return <span class={`rr-pill rr-pill-${tone}`}>{children}</span>
 }
 
-function Card({ title, children }: { title: string; children: preact.ComponentChildren }) {
+export function Card({ title, children }: { title: string; children: preact.ComponentChildren }) {
   return (
     <div class="resident-record-card resident-record-section-card">
       <h3>{title}</h3>

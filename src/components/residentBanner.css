@@ -139,37 +139,6 @@
   color: var(--db-status-error-ink, #8f1d22);
 }
 
-.rb-jump {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 8px 0;
-  background: var(--db-surface-base, #f4f6f9);
-}
-
-.rb-jump button {
-  font: inherit;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--db-border-strong, #c5cdd8);
-  background: var(--db-surface-raised, #fff);
-  color: var(--db-text-primary, #1b2430);
-  cursor: pointer;
-}
-
-.rb-jump button:hover,
-.rb-jump button:focus-visible {
-  border-color: var(--db-status-info-ink, #0f52d6);
-  color: var(--db-status-info-ink, #0f52d6);
-}
-
-.rb-jump .rb-print {
-  margin-left: auto;
-}
-
 /* At a glance and the sections below it */
 .rr-wide {
   max-width: 1080px;
@@ -234,9 +203,20 @@
 }
 
 @media print {
-  .rb-jump,
-  .rr-more {
+  .rr-rail,
+  .rr-more,
+  .rr-chips,
+  .rr-action {
     display: none !important;
+  }
+
+  .rr-layout {
+    display: block;
+  }
+
+  /* A printed record includes every group, not just the one on screen. */
+  .rr-panel-off {
+    display: flex !important;
   }
 
   .rb {
@@ -292,4 +272,169 @@
 
 .rr-role:first-of-type h4 {
   margin-top: 0;
+}
+
+/* The menu down the left and the one group shown beside it */
+.rr-layout {
+  display: grid;
+  grid-template-columns: 200px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  margin-top: 12px;
+}
+
+.rr-rail {
+  position: sticky;
+  top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--db-surface-raised, #fff);
+  border: 1px solid var(--db-border-subtle, #dde3ea);
+  border-radius: var(--db-radius-panel, 6px);
+}
+
+.rr-rail-item {
+  font: inherit;
+  text-align: left;
+  padding: 9px 12px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: 4px;
+  background: none;
+  color: var(--db-text-primary, #1b2430);
+  cursor: pointer;
+}
+
+.rr-rail-item:hover,
+.rr-rail-item:focus-visible {
+  background: var(--db-surface-base, #f4f6f9);
+  outline: none;
+}
+
+.rr-rail-on {
+  border-left-color: var(--db-status-info-ink, #0f52d6);
+  background: var(--db-status-info-soft, #eef4ff);
+  color: var(--db-status-info-ink, #0f52d6);
+  font-weight: 700;
+}
+
+.rr-rail-print {
+  margin-top: 6px;
+  border-top: 1px solid var(--db-border-subtle, #dde3ea);
+  border-radius: 0 0 4px 4px;
+  color: var(--db-text-secondary, #5b6776);
+}
+
+.rr-panels {
+  min-width: 0;
+}
+
+.rr-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.rr-panel-off {
+  display: none;
+}
+
+/* A narrow screen puts the menu across the top, scrolling sideways if it must. */
+@media (max-width: 900px) {
+  .rr-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rr-rail {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    flex-direction: row;
+    overflow-x: auto;
+    gap: 4px;
+  }
+
+  .rr-rail-item {
+    flex: none;
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+  }
+
+  .rr-rail-on {
+    border-bottom-color: var(--db-status-info-ink, #0f52d6);
+  }
+
+  .rr-rail-print {
+    margin: 0;
+    border-top: 0;
+  }
+}
+
+/* Timeline, latest activity, recent changes */
+.rr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.rr-chip {
+  font: inherit;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--db-border-strong, #c5cdd8);
+  background: var(--db-surface-raised, #fff);
+  color: var(--db-text-primary, #1b2430);
+  cursor: pointer;
+}
+
+.rr-chip-on {
+  background: var(--db-status-info-soft, #eef4ff);
+  border-color: var(--db-status-info-ink, #0f52d6);
+  color: var(--db-status-info-ink, #0f52d6);
+  font-weight: 700;
+}
+
+.rr-events {
+  gap: 12px;
+}
+
+.rr-event {
+  padding-left: 10px;
+  border-left: 3px solid var(--db-border-subtle, #dde3ea);
+}
+
+.rr-event-when {
+  font-size: 0.85em;
+  color: var(--db-text-secondary, #5b6776);
+}
+
+.rr-earlier {
+  display: block;
+  max-width: 100%;
+  max-height: 180px;
+  margin-bottom: 10px;
+  border-radius: var(--db-radius-panel, 6px);
+  object-fit: cover;
+}
+
+.rr-top {
+  margin-top: 10px;
+}
+
+.rr-action {
+  font: inherit;
+  padding: 6px 14px;
+  border-radius: var(--db-radius-panel, 6px);
+  border: 1px solid var(--db-border-strong, #c5cdd8);
+  background: var(--db-surface-raised, #fff);
+  color: var(--db-text-primary, #1b2430);
+  cursor: pointer;
+}
+
+.rr-action:disabled {
+  opacity: 0.6;
+  cursor: default;
 }

@@ -15,7 +15,9 @@ import { formatBeds } from '../lib/rooms.ts'
 import type { Room } from '../lib/rooms.ts'
 import { bannerFacts } from '../lib/residentSummary.ts'
 import { toIso } from '../lib/roomRules.ts'
-import { JumpBar, ResidentBanner } from '../components/ResidentBanner.tsx'
+import { ResidentBanner } from '../components/ResidentBanner.tsx'
+import { RecordLayout } from '../components/RecordLayout.tsx'
+import { AboutMeSection, ChangesSection, CoverageSection, ImmunizationsCard, LatestActivityCard, TimelineSection, useLife, useTimeline } from '../components/ResidentLife.tsx'
 import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
 import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../components/ResidentCare.tsx'
 import { formatMoney } from '../lib/formData.ts'
@@ -375,6 +377,8 @@ export function ResidentRecord({ id }: { id?: string }) {
 function RecordBody({ id, billing, room, profile }: { id: string; billing: ResidentBilling; room: Room | undefined; profile: ResidentProfile }) {
   const safety = useSafety(id, id)
   const care = useCare(id)
+  const life = useLife(id)
+  const events = useTimeline(life)
   const flags = useFlags(safety, profile, care)
   const today = useMemo(() => toIso(new Date()), [])
   const admitted = profile.admissions.find((a) => a.admissionType === 'Admission')?.dateTime ?? profile.admissions[0]?.dateTime ?? null
@@ -383,47 +387,65 @@ function RecordBody({ id, billing, room, profile }: { id: string; billing: Resid
   return (
     <div class="resident-record-page rr-wide">
       <ResidentBanner name={billing.residentName} where={`${billing.roomName}${room ? ` · ${formatBeds(room)}` : ''}`} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
-      <JumpBar />
-
-      <section id="rr-glance" class="rr-section" aria-label="At a glance">
-        <GlanceCards profile={profile} facts={safety.facts} billingTotal={formatMoney(billing.total)} />
-      </section>
-
-      <section id="rr-health" class="rr-section" aria-label="Health">
-        <h2>Health</h2>
-        <div class="rr-grid">
-          <AllergiesCard profile={profile} />
-          <DiagnosesCard profile={profile} />
-          <VitalsCard profile={profile} />
-          <DemographicsCard profile={profile} />
-        </div>
-      </section>
-
-      <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<CareTeamCard profile={profile} />} />
-      <CarePlanSection care={care} today={today} />
-      <SafetySection care={care} facts={safety.facts} today={today} />
-
-      <section id="rr-billing" class="rr-section" aria-label="Room and billing">
-        <h2>Room and billing</h2>
-        <div class="rr-grid">
-          <AdmissionCard profile={profile} />
-          <div class="resident-record-card resident-record-billing-card">
-            <h3>Billing</h3>
-            <div class="resident-record-charges">
-              <ChargeBreakdown billing={billing} />
-            </div>
-            <div class="resident-record-total">
-              <span class="resident-record-total-label">Total</span>
-              <span class="resident-record-total-value">{formatMoney(billing.total)}</span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section id="rr-history" class="rr-section" aria-label="Past entries">
-        <h2>Past entries</h2>
-        <ResidentEntries entryId={id} />
-      </section>
+      <RecordLayout
+        panels={{
+          overview: (
+            <>
+              <section id="rr-glance" class="rr-section" aria-label="At a glance">
+                <GlanceCards profile={profile} facts={safety.facts} billingTotal={formatMoney(billing.total)} />
+              </section>
+              <LatestActivityCard life={life} events={events} />
+            </>
+          ),
+          health: (
+            <section id="rr-health" class="rr-section" aria-label="Health">
+              <h2>Health</h2>
+              <div class="rr-grid">
+                <AllergiesCard profile={profile} />
+                <DiagnosesCard profile={profile} />
+                <VitalsCard profile={profile} />
+                <DemographicsCard profile={profile} />
+                <ImmunizationsCard life={life} today={today} />
+              </div>
+            </section>
+          ),
+          care: (
+            <>
+              <CarePlanSection care={care} today={today} />
+              <SafetySection care={care} facts={safety.facts} today={today} />
+            </>
+          ),
+          about: <AboutMeSection life={life} />,
+          people: <PeopleLegalSection care={care} facts={safety.facts} profile={profile} extra={<CareTeamCard profile={profile} />} />,
+          timeline: <TimelineSection life={life} events={events} />,
+          records: (
+            <>
+              <section id="rr-billing" class="rr-section" aria-label="Room and billing">
+                <h2>Room and billing</h2>
+                <div class="rr-grid">
+                  <AdmissionCard profile={profile} />
+                  <div class="resident-record-card resident-record-billing-card">
+                    <h3>Billing</h3>
+                    <div class="resident-record-charges">
+                      <ChargeBreakdown billing={billing} />
+                    </div>
+                    <div class="resident-record-total">
+                      <span class="resident-record-total-label">Total</span>
+                      <span class="resident-record-total-value">{formatMoney(billing.total)}</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+              <CoverageSection life={life} care={care} />
+              <ChangesSection life={life} />
+              <section id="rr-history" class="rr-section" aria-label="Past entries">
+                <h2>Past entries</h2>
+                <ResidentEntries entryId={id} />
+              </section>
+            </>
+          ),
+        }}
+      />
     </div>
   )
 }
