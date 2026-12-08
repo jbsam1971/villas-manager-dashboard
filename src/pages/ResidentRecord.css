@@ -170,6 +170,16 @@
   color: var(--text-muted);
 }
 
+/* Vital signs that may be out of date */
+.resident-record-vitals-caption.rr-stale {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--db-status-warn-soft, #faefd9);
+  color: var(--db-status-warn-ink, #6e4607);
+  font-weight: 600;
+}
+
 .resident-record-vitals .resident-record-entry-list {
   margin-top: 4px;
 }

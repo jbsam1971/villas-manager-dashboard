@@ -18,7 +18,8 @@ import { toIso } from '../lib/roomRules.ts'
 import { ResidentBanner } from '../components/ResidentBanner.tsx'
 import { RecordLayout } from '../components/RecordLayout.tsx'
 import { AboutMeSection, ChangesSection, CoverageSection, ImmunizationsCard, LatestActivityCard, TimelineSection, useLife, useTimeline } from '../components/ResidentLife.tsx'
-import { GlanceCards, useFlags, useSafety } from '../components/ResidentOverview.tsx'
+import { GlanceCards, VitalsCaption, useFlags, useSafety } from '../components/ResidentOverview.tsx'
+import { friendlyDates } from '../lib/dateText.ts'
 import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../components/ResidentCare.tsx'
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
@@ -59,7 +60,7 @@ function FieldList({ fields, emptyText }: { fields: EntryDetail[]; emptyText: st
       {present.map((f) => (
         <div class="resident-record-field-row" key={f.label}>
           <span class="resident-record-field-label">{f.label}</span>
-          <span class="resident-record-field-value">{f.value}</span>
+          <span class="resident-record-field-value">{friendlyDates(f.value)}</span>
         </div>
       ))}
     </div>
@@ -75,7 +76,7 @@ function EntryDetails({ details }: { details: EntryDetail[] }) {
       {present.map((d, i) => (
         <span key={d.label}>
           {i > 0 ? ' · ' : ''}
-          {d.label}: {d.value}
+          {d.label}: {friendlyDates(d.value)}
         </span>
       ))}
     </span>
@@ -95,7 +96,7 @@ function EntryList({ items, emptyText }: { items: Entry[]; emptyText: string }) 
     <ul class="resident-record-entry-list">
       {items.map((item) => (
         <li key={item.key}>
-          {item.primary && <span class="resident-record-entry-primary">{item.primary}</span>}
+          {item.primary && <span class="resident-record-entry-primary">{friendlyDates(item.primary)}</span>}
           <EntryDetails details={item.details} />
         </li>
       ))}
@@ -157,7 +158,7 @@ function VitalSignsSection({ vitalSigns }: { vitalSigns: VitalSignsEntry[] }) {
           </div>
         ))}
       </div>
-      {latest.dateTimeTaken && <p class="resident-record-vitals-caption">Taken {latest.dateTimeTaken}</p>}
+      <VitalsCaption taken={latest.dateTimeTaken} />
       {history.length > 0 && (
         <EntryList
           items={history.map((v, i) => ({ key: i, primary: v.dateTimeTaken || null, details: vitalDetails(v) }))}

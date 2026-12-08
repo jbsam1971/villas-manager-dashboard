@@ -12,6 +12,7 @@ import { toIso } from '../lib/roomRules.ts'
 import type { Care } from './ResidentCare.tsx'
 import type { Life } from './ResidentLife.tsx'
 import { documentAlerts } from '../lib/residentLife.ts'
+import { vitalsFreshness } from '../lib/dateText.ts'
 
 export interface Safety {
   facts: ResidentFacts | null
@@ -70,6 +71,13 @@ function More({ n, target }: { n: number; target: string }) {
   ) : null
 }
 
+/** The line under the latest vital signs: when they were taken and how long ago, in amber when they may be out of date. */
+export function VitalsCaption({ taken }: { taken: string | null | undefined }) {
+  const today = useMemo(() => toIso(new Date()), [])
+  const f = vitalsFreshness(taken, today)
+  return <p class={f.stale ? 'resident-record-vitals-caption rr-stale' : 'resident-record-vitals-caption'}>{f.stale && taken ? `${f.text} — may be out of date` : f.text}</p>
+}
+
 /** The facts people look up most, in one glance: latest vitals, diagnoses, who to call, care team, coverage. */
 export function GlanceCards({ profile, facts, billingTotal }: { profile: ResidentProfile; facts: ResidentFacts | null; billingTotal?: string }) {
   const v = profile.vitalSigns[0]
@@ -101,7 +109,7 @@ export function GlanceCards({ profile, facts, billingTotal }: { profile: Residen
                 </div>
               ))}
             </div>
-            {v?.dateTimeTaken && <p class="resident-record-vitals-caption">Taken {v.dateTimeTaken}</p>}
+            <VitalsCaption taken={v?.dateTimeTaken} />
           </>
         )}
       </div>
