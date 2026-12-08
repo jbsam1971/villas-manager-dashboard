@@ -139,16 +139,82 @@
   color: var(--db-status-error-ink, #8f1d22);
 }
 
-/* At a glance and the sections below it */
-.rr-wide {
-  max-width: 1080px;
+/* At a glance and the sections below it. The page's own 640px limit (ResidentRecord.css) is for the old one-column record, so
+   the extra class name is needed to win over it: the record uses the width of the screen, up to 1280px. */
+.resident-record-page.rr-wide {
+  max-width: 1280px;
 }
 
 .rr-section {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  scroll-margin-top: 56px;
+  scroll-margin-top: 72px;
+}
+
+/* The slim strip that stays at the top once the banner has scrolled away. Zero height, so it never moves the page. */
+.rb-strip-wrap {
+  position: sticky;
+  top: 0;
+  height: 0;
+  margin-bottom: -16px;
+  z-index: 7;
+}
+
+.rb-strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  /* One row always (so the menu below it can sit at a fixed height); a long list scrolls sideways. */
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  background: var(--db-surface-raised, #fff);
+  border: 1px solid var(--db-border-subtle, #dde3ea);
+  border-radius: var(--db-radius-panel, 6px);
+  box-shadow: 0 2px 8px rgba(20, 30, 45, 0.12);
+}
+
+.rb-strip-name {
+  margin-right: 6px;
+  color: var(--db-text-primary, #1b2430);
+  white-space: nowrap;
+}
+
+.rb-chip {
+  flex: none;
+  white-space: nowrap;
+  font: inherit;
+  font-size: 0.85em;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.rb-chip:hover,
+.rb-chip:focus-visible {
+  filter: brightness(0.96);
+  outline: 2px solid var(--db-status-info-ink, #0f52d6);
+  outline-offset: 1px;
+}
+
+.rb-chip-label {
+  font-size: 0.8em;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+
+/* With the strip showing, the menu sits just below it. */
+.resident-record-page:has(.rb-strip) .rr-rail {
+  top: 64px;
 }
 
 .rr-section > h2 {
@@ -206,7 +272,8 @@
   .rr-rail,
   .rr-more,
   .rr-chips,
-  .rr-action {
+  .rr-action,
+  .rb-strip-wrap {
     display: none !important;
   }
 
@@ -370,6 +437,10 @@
   .rr-rail-print {
     margin: 0;
     border-top: 0;
+  }
+
+  .resident-record-page:has(.rb-strip) .rr-rail {
+    top: 56px;
   }
 }
 

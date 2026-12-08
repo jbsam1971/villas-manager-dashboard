@@ -1,6 +1,7 @@
 // The top of a resident's record: photo, name, where they live, and the safety alerts that must always be in view.
 // Each alert opens (scrolls to) the part of the page that explains it, so nothing is more than one click away.
 
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Flag } from '../lib/residentSummary.ts'
 import './residentBanner.css'
 
@@ -35,8 +36,21 @@ export interface BannerProps {
 }
 
 export function ResidentBanner({ name, where, ageText, stayText, photoUrl, flags, problem, badge }: BannerProps) {
+  // Once the banner has scrolled out of sight, a slim strip (name and alerts) stays pinned at the top so a severe allergy or
+  // DNR is never out of view. It is drawn over the content (zero height), so showing it does not push the page down.
+  const banner = useRef<HTMLElement>(null)
+  const [pinned, setPinned] = useState(false)
+  useEffect(() => {
+    const el = banner.current
+    if (!el || typeof IntersectionObserver === 'undefined') return
+    const watch = new IntersectionObserver(([entry]) => setPinned(!!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0))
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+
   return (
-    <header class="rb">
+    <>
+    <header class="rb" ref={banner}>
       <div class="rb-top">
         {photoUrl ? <img class="rb-photo" src={photoUrl} alt={`Photo of ${name}`} /> : <span class="rb-photo rb-initials" aria-hidden="true">{initials(name)}</span>}
         <div class="rb-id">
@@ -64,5 +78,18 @@ export function ResidentBanner({ name, where, ageText, stayText, photoUrl, flags
         )}
       </div>
     </header>
+    <div class="rb-strip-wrap">
+      {pinned && flags && flags.length > 0 && (
+        <div class="rb-strip" role="group" aria-label={`Safety alerts for ${name}`}>
+          <strong class="rb-strip-name">{name}</strong>
+          {flags.map((f) => (
+            <button key={f.key} type="button" class={`rb-chip rb-flag-${f.tone}`} onClick={() => jumpTo(f.target)} title={`Show details: ${f.label}${f.detail ? ` — ${f.detail}` : ''}`}>
+              <span class="rb-chip-label">{f.label}</span> {f.value}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+    </>
   )
 }
