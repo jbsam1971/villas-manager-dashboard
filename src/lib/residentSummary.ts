@@ -59,6 +59,11 @@ export interface SafetyInput {
    * resident has no service plan on file.
    */
   carePlan?: { nextReview: string | null } | null
+  /**
+   * Documents filed with an expiry date. undefined while still loading (no flag); an empty result gives no flag either,
+   * because a document with no expiry date is simply not tracked for expiry.
+   */
+  documents?: { expired: string[]; soon: string[] }
   today: string
 }
 
@@ -120,6 +125,14 @@ export function buildFlags(i: SafetyInput): Flag[] {
   } else if (i.carePlan) {
     const r = reviewStatus(i.carePlan.nextReview, i.today)
     if (r.overdue) flags.push({ key: 'care', label: 'Care plan', value: 'Review overdue', tone: 'high', detail: r.text.split(' (')[0].replace('Review overdue by', 'Overdue by'), target: 'care' })
+  }
+
+  if (i.documents && i.documents.expired.length > 0) {
+    const n = i.documents.expired.length
+    flags.push({ key: 'docs', label: 'Documents', value: `${n} expired`, tone: 'high', detail: i.documents.expired.slice(0, 2).join(', ') + (n > 2 ? ` +${n - 2} more` : ''), target: 'coverage' })
+  } else if (i.documents && i.documents.soon.length > 0) {
+    const n = i.documents.soon.length
+    flags.push({ key: 'docs', label: 'Documents', value: `${n} expiring soon`, tone: 'warn', detail: i.documents.soon.slice(0, 2).join(', ') + (n > 2 ? ` +${n - 2} more` : ''), target: 'coverage' })
   }
 
   if (i.hospiceAgency.trim()) flags.push({ key: 'hospice', label: 'Hospice', value: i.hospiceAgency.trim(), tone: 'info', target: 'people' })

@@ -31,6 +31,8 @@ const FORMS = {
   treat: { id: F('2038203'), name: 'Treatment orders', fields: [3703634, 3703635, 3703630] },
   lab: { id: F('2038361'), name: 'Lab and X-ray results', fields: [3704169, 2172004] },
   meds: { id: F('1115022'), name: 'Medications', fields: [3466030, 199785] },
+  // Created 2026-12-08 for document expiry. Fields: type, file, date on document, expires on, notes.
+  resDocs: { id: '1000001__FID_residentDocuments', name: 'Resident documents', fields: [4760408, 4760409, 4760410, 4760411, 4760412] },
 } as const
 
 // These two are read only so their entries can be named in "Recent changes".
@@ -94,7 +96,7 @@ export interface LifeFacts {
 export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> {
   const mine = (await resolveResidentRecordTopIds([residentTopId])).get(residentTopId) ?? residentTopId
   const f = FORMS
-  const [bio, info, interests, food, immun, ins, nursing, shift, vitals, discharge, finAgr, treat, lab, meds, incidents, ...audit] = await Promise.all([
+  const [bio, info, interests, food, immun, ins, nursing, shift, vitals, discharge, finAgr, treat, lab, meds, resDocs, incidents, ...audit] = await Promise.all([
     read(f.bio.id, f.bio.fields, mine),
     read(f.info.id, f.info.fields, mine),
     read(f.interests.id, f.interests.fields, mine),
@@ -109,6 +111,7 @@ export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> 
     read(f.treat.id, f.treat.fields, mine),
     read(f.lab.id, f.lab.fields, mine),
     read(f.meds.id, f.meds.fields, mine),
+    read(f.resDocs.id, f.resDocs.fields, mine),
     read(INCIDENT.id, INCIDENT.fields, mine),
     ...AUDIT_ONLY.map((a) => read(a.id, a.fields, mine)),
   ])
@@ -121,6 +124,7 @@ export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> 
   const slot = (kind: InsuranceSlot['kind'], d: Item[], c: string, p: string, g: string, e: string, card: string): InsuranceSlot => ({ kind, company: text(d, c), policy: text(d, p), group: text(d, g), effective: day(d, e), cardUrl: url(d, card) || null })
 
   const documents: DocItem[] = [
+    ...resDocs.map((e) => ({ kind: text(e.data, 'Document type') || 'Document', title: text(e.data, 'Document') || 'Document', date: day(e.data, 'Date on document'), url: url(e.data, 'Document'), expires: day(e.data, 'Expires on'), notes: text(e.data, 'Notes') })),
     ...(insRow
       ? [
           { kind: 'Insurance card', title: 'Primary insurance card', date: day(insRow, 'Insurance Effective Date'), url: url(insRow, 'Insurance link') },
@@ -229,6 +233,7 @@ export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> 
         [food, f.food.name],
         [immun, f.immun.name],
         [ins, f.ins.name],
+        [resDocs, f.resDocs.name],
       ].flatMap(([list, form]) => (list as Entry[]).map((e) => ({ id: e.id, form: form as string }))),
       ...audit.flatMap((list, n) => list.map((e) => ({ id: e.id, form: AUDIT_ONLY[n]!.name }))),
     ],

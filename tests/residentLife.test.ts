@@ -4,7 +4,7 @@
 //   node_modules/.bin/rolldown tests/residentLife.test.ts --format cjs --platform node --file "$TEMP/residentLife.v1.test.cjs" && node "$TEMP/residentLife.v1.test.cjs"
 
 import assert from 'node:assert/strict'
-import { changesFrom, clean, coverageFrom, dailyRhythm, documentsFrom, filterTimeline, foodFrom, followUpStatus, immunizationsFrom, interestsFrom, lifeStory, sortChanges, timelineFrom, whenMs } from '../src/lib/residentLife.ts'
+import { changesFrom, clean, coverageFrom, dailyRhythm, documentAlerts, documentsFrom, expiryStatus, filterTimeline, foodFrom, followUpStatus, immunizationsFrom, interestsFrom, lifeStory, sortChanges, timelineFrom, whenMs } from '../src/lib/residentLife.ts'
 import type { BioFacts, InfoFacts, InsuranceFacts, TimelineSources } from '../src/lib/residentLife.ts'
 
 let passed = 0
@@ -116,9 +116,42 @@ test('documents: only real files, newest first, and the expected kinds that are 
     { kind: 'Insurance card', title: 'Front', date: '01/01/2026', url: '/download/1' },
     { kind: 'Financial agreement', title: 'Signed', date: '06/01/2026', url: '/download/2' },
     { kind: 'Advance directive', title: 'Living Will', date: null, url: '' },
-  ])
+  ], TODAY)
   assert.deepEqual(d.docs.map((x) => x.kind), ['Financial agreement', 'Insurance card'])
   assert.deepEqual(d.missing, ['Medicare/Medicaid card', 'Advance directive'])
+})
+
+test('expiry: expired is red with a readable span, soon is amber, later is green, no date means not tracked', () => {
+  assert.equal(expiryStatus(null, TODAY), null)
+  const e = expiryStatus('11/01/2026', TODAY)!
+  assert.equal(e.tone, 'high')
+  assert.equal(e.state, 'expired')
+  assert.match(e.text, /Expired 36 days ago/)
+  assert.equal(expiryStatus('12/07/2026', TODAY)!.text, 'Expires today')
+  assert.equal(expiryStatus('12/20/2026', TODAY)!.state, 'soon')
+  assert.equal(expiryStatus('01/15/2027', TODAY)!.state, 'ok')
+  assert.equal(expiryStatus('01/15/2027', TODAY)!.tone, 'ok')
+})
+
+test('documents needing attention come first: expired (longest first), then expiring soon, then the rest', () => {
+  const doc = (kind: string, expires: string | null, date: string | null = null) => ({ kind, title: kind, date, url: '/d/' + kind, expires })
+  const d = documentsFrom([doc('Photo ID', '03/01/2028', '01/01/2026'), doc('TB test', '12/20/2026'), doc('Insurance card', '10/01/2026'), doc('Advance directive', '11/20/2026'), doc('Other', null, '06/01/2026')], TODAY)
+  assert.deepEqual(d.docs.map((x) => x.kind), ['Insurance card', 'Advance directive', 'TB test', 'Other', 'Photo ID'])
+  assert.deepEqual(d.missing, ['Medicare/Medicaid card'])
+})
+
+test('banner alerts name the expired and expiring-soon documents; files without an expiry date are ignored', () => {
+  const a = documentAlerts(
+    [
+      { kind: 'TB test', title: 'TB test', date: null, url: '/a', expires: '11/01/2026' },
+      { kind: 'Photo ID', title: 'Driver license', date: null, url: '/b', expires: '12/15/2026' },
+      { kind: 'Other', title: 'x', date: null, url: '/c', expires: null },
+      { kind: 'Insurance card', title: 'y', date: null, url: '', expires: '01/01/2020' },
+    ],
+    TODAY,
+  )
+  assert.deepEqual(a.expired, ['TB test'])
+  assert.deepEqual(a.soon, ['Photo ID (Driver license)'])
 })
 
 test('time of day is read for ordering within a day', () => {

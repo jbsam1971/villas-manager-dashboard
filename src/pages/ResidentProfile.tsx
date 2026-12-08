@@ -83,7 +83,7 @@ function ProfileBody({ recordId, row, former, profile }: { recordId: string; row
   const care = useCare(recordId)
   const life = useLife(recordId)
   const events = useTimeline(life)
-  const flags = useFlags(safety, profile, care)
+  const flags = useFlags(safety, profile, care, life)
   const today = useMemo(() => toIso(new Date()), [])
   const top = bannerFacts(profile.demographics?.birthDate ?? null, row.admitted ? row.admitted.toLocaleDateString('en-US') : null, today)
   return (

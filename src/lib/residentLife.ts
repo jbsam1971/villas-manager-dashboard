@@ -245,24 +245,74 @@ export interface DocItem {
   title: string
   date: string | null
   url: string
+  /** When the document stops being valid. Only documents filed on the Resident Documents form have one. */
+  expires?: string | null
+  notes?: string
 }
 
 /** The kinds a manager expects to find. When none is on file the page says so. */
 export const EXPECTED_DOCS = ['Insurance card', 'Medicare/Medicaid card', 'Advance directive']
 
+/** A document is "expiring soon" this many days ahead. A common practice, not a platform rule. */
+export const DOC_SOON_DAYS = 30
+
+export interface ExpiryStatus {
+  tone: Tone
+  text: string
+  state: 'expired' | 'soon' | 'ok'
+}
+
+/** Where an expiry date stands today. No expiry date gives null: the document is not tracked for expiry. */
+export function expiryStatus(expires: string | null | undefined, today: string): ExpiryStatus | null {
+  const due = parseDay(expires ?? null)
+  if (!due) return null
+  const t = parseDay(today) ?? new Date()
+  const days = daysBetween(t, due)
+  if (days < 0) return { tone: 'high', text: `Expired ${spanText(-days)} ago (${longDate(due)})`, state: 'expired' }
+  if (days === 0) return { tone: 'warn', text: 'Expires today', state: 'soon' }
+  if (days <= DOC_SOON_DAYS) return { tone: 'warn', text: `Expires in ${days} ${days === 1 ? 'day' : 'days'} (${longDate(due)})`, state: 'soon' }
+  return { tone: 'ok', text: `Expires ${longDate(due)}`, state: 'ok' }
+}
+
 export interface DocList {
-  docs: Array<DocItem & { dateText: string }>
+  docs: Array<DocItem & { dateText: string; status: ExpiryStatus | null }>
   missing: string[]
 }
 
-/** Files attached to the resident's forms, newest first (undated last), and which expected kinds are absent. */
-export function documentsFrom(items: DocItem[]): DocList {
-  const t = (s: string | null) => parseDay(s)?.getTime() ?? -Infinity
+const attention = { expired: 0, soon: 1, ok: 2 } as const
+
+/**
+ * Files attached to the resident's forms. Documents that need attention come first (expired, the longest expired first, then
+ * expiring soon, soonest first), then the rest newest first (undated last). Also names which expected kinds are absent.
+ */
+export function documentsFrom(items: DocItem[], today: string): DocList {
+  const t = (s: string | null | undefined) => parseDay(s ?? null)?.getTime() ?? -Infinity
   const docs = items
     .filter((d) => d.url !== '')
-    .map((d) => ({ ...d, dateText: parseDay(d.date) ? longDate(parseDay(d.date)!) : '' }))
-    .sort((a, b) => t(b.date) - t(a.date) || a.kind.localeCompare(b.kind))
+    .map((d) => ({ ...d, dateText: parseDay(d.date) ? longDate(parseDay(d.date)!) : '', status: expiryStatus(d.expires, today) }))
+    .sort((a, b) => {
+      const ra = a.status ? attention[a.status.state] : 2
+      const rb = b.status ? attention[b.status.state] : 2
+      if (ra !== rb) return ra - rb
+      if (ra < 2) return t(a.expires) - t(b.expires)
+      return t(b.date) - t(a.date) || a.kind.localeCompare(b.kind)
+    })
   return { docs, missing: EXPECTED_DOCS.filter((k) => !docs.some((d) => d.kind === k)) }
+}
+
+export interface DocAlerts {
+  expired: string[]
+  soon: string[]
+}
+
+/** The documents that need a person: names of the expired ones and of those expiring soon, for the banner. */
+export function documentAlerts(items: DocItem[], today: string): DocAlerts {
+  const withStatus = items.filter((d) => d.url !== '').map((d) => ({ d, s: expiryStatus(d.expires, today) }))
+  const name = (d: DocItem) => d.kind + (d.title && d.title !== d.kind ? ` (${d.title})` : '')
+  return {
+    expired: withStatus.filter((x) => x.s?.state === 'expired').map((x) => name(x.d)),
+    soon: withStatus.filter((x) => x.s?.state === 'soon').map((x) => name(x.d)),
+  }
 }
 
 // ---------- Timeline ----------

@@ -127,6 +127,17 @@ test('care plan alert: overdue review is red, no plan is amber, a healthy or sti
   assert.equal(flag(buildFlags(base({ carePlan: null })), 'care').tone, 'warn')
 })
 
+test('document alert: expired is red, expiring soon is amber, none or still loading adds nothing', () => {
+  assert.ok(!buildFlags(base()).some((x) => x.key === 'docs'), 'unknown while loading: no flag')
+  assert.ok(!buildFlags(base({ documents: { expired: [], soon: [] } })).some((x) => x.key === 'docs'))
+  const e = flag(buildFlags(base({ documents: { expired: ['TB test', 'Photo ID', 'Insurance card'], soon: ['x'] } })), 'docs')
+  assert.equal(e.tone, 'high')
+  assert.equal(e.value, '3 expired')
+  assert.equal(e.detail, 'TB test, Photo ID +1 more')
+  assert.equal(e.target, 'coverage')
+  assert.equal(flag(buildFlags(base({ documents: { expired: [], soon: ['TB test'] } })), 'docs').tone, 'warn')
+})
+
 test('flags open the right section: fall risk opens Safety, code status opens People and legal', () => {
   const f = buildFlags(base({ codeStatus: { text: 'DNR', standsOut: true } }))
   assert.equal(flag(f, 'falls').target, 'safety')

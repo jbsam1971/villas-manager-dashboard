@@ -379,7 +379,7 @@ function RecordBody({ id, billing, room, profile }: { id: string; billing: Resid
   const care = useCare(id)
   const life = useLife(id)
   const events = useTimeline(life)
-  const flags = useFlags(safety, profile, care)
+  const flags = useFlags(safety, profile, care, life)
   const today = useMemo(() => toIso(new Date()), [])
   const admitted = profile.admissions.find((a) => a.admissionType === 'Admission')?.dateTime ?? profile.admissions[0]?.dateTime ?? null
   const top = bannerFacts(profile.demographics?.birthDate ?? null, admitted, today)

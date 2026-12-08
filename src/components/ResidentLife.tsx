@@ -7,7 +7,7 @@ import type { LifeFacts } from '../lib/residentLifeFacts.ts'
 import { changesFrom, coverageFrom, dailyRhythm, documentsFrom, FILTERS, filterTimeline, foodFrom, immunizationsFrom, interestsFrom, lifeStory, sortChanges, timelineFrom } from '../lib/residentLife.ts'
 import type { ChangeLine, DocItem, TimelineEvent, TimelineFilter } from '../lib/residentLife.ts'
 import type { CareFacts } from '../lib/residentCareFacts.ts'
-import { Card, Pill } from './ResidentCare.tsx'
+import { Card, Pill, useToday } from './ResidentCare.tsx'
 import { jumpTo } from './ResidentBanner.tsx'
 
 export interface Life {
@@ -174,11 +174,12 @@ function DocLink({ d }: { d: { title: string; url: string } }) {
 export function CoverageSection({ life, care }: { life: Life; care: { facts: CareFacts | null } }) {
   const f = life.facts
   const cover = f ? coverageFrom(f.insurance) : null
+  const today = useToday()
   const docs = useMemo(() => {
     if (!f) return null
     const directives: DocItem[] = (care.facts?.directives ?? []).filter((d) => d.url).map((d) => ({ kind: 'Advance directive', title: `${d.type}${d.dated ? ` · dated ${d.dated}` : ''}`, date: null, url: d.url! }))
-    return documentsFrom([...f.documents, ...directives])
-  }, [f, care.facts])
+    return documentsFrom([...f.documents, ...directives], today)
+  }, [f, care.facts, today])
   return (
     <section id="rr-coverage" class="rr-section" aria-label="Insurance and documents">
       <h2>Insurance and documents</h2>
@@ -247,6 +248,12 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
                         <strong>{d.kind}</strong> · {d.title}
                         {d.dateText ? ` · ${d.dateText}` : ''} · <DocLink d={d} />
                       </span>
+                      {d.status && (
+                        <span class="rr-sub">
+                          <Pill tone={d.status.tone}>{d.status.text}</Pill>
+                        </span>
+                      )}
+                      {d.notes && <span class="rr-sub">{d.notes}</span>}
                     </li>
                   ))}
                 </ul>
@@ -256,7 +263,7 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
                   <strong>Not on file:</strong> {docs.missing.join(', ')}
                 </p>
               )}
-              <p class="rr-sub">Expiry dates are not tracked yet.</p>
+              <p class="rr-sub">Documents filed with an “Expires on” date are checked against today. Others are not tracked for expiry. Add documents under Resident Documents in BlueStep.</p>
             </>
           )}
         </Card>
