@@ -135,6 +135,11 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
   }
 
   if (body.data === undefined) {
+    // Still refused after a fresh token: the sign-in has lapsed (the platform answers 401/403 with a bare
+    // `{"error": …}`, no GraphQL errors). Treat it like any other signed-out reply so pages show the sign-in prompt.
+    if (response.status === 401 || response.status === 403) {
+      throw new GqlError(`/gql refused the request (status ${response.status}); the sign-in has probably expired.`, 'UNAUTHENTICATED')
+    }
     throw new Error(`/gql returned no data and no errors (status ${response.status}).`)
   }
 
