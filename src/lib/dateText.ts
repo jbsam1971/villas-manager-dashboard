@@ -32,6 +32,13 @@ export function friendlyDates(text: string | null | undefined): string | null {
   })
 }
 
+/** True when an end date ("12/08/2026") has come: today or earlier. No date, or one that cannot be read, means not ended. */
+export function hasEnded(end: string | null | undefined, today: string): boolean {
+  const day = parseDay(end)
+  const now = parseDay(today)
+  return !!day && !!now && daysBetween(day, now) >= 0
+}
+
 /** How long ago, in plain words: "today", "3 days ago", "5 months ago", "9 years ago". */
 export function agoText(days: number): string {
   if (days <= 0) return 'today'

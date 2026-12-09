@@ -99,6 +99,8 @@ test('the platform date filter takes the first day on and everything before the 
 test('field kinds come from the platform’s type names; passwords and layout items are hidden', () => {
   assert.equal(kindOfType('RelateSingleSelectDropDownField'), 'option')
   assert.equal(kindOfType('RelateCheckboxField'), 'bool')
+  assert.equal(kindOfType('RelateMultiSelectCheckBoxesField'), 'option')
+  assert.equal(kindOfType('RelateRadioButtonField'), 'bool')
   assert.equal(kindOfType('RelatePlainTextMemoField'), 'memo')
   assert.equal(kindOfType('RelateDateTimeField'), 'date')
   assert.equal(kindOfType('RelatePlainTextField'), 'text')
@@ -242,9 +244,15 @@ test('field types map to boxes; links, files, signatures and radio groups withou
   assert.equal(controlOf('RelateNumberIntegerField', false), 'number')
   assert.equal(controlOf('RelateNumberFloatField', false), 'number')
   assert.equal(controlOf('RelateNumberMoneyField', false), 'money')
+  assert.equal(controlOf('RelateRadioButtonField', false), 'yesno')
+  assert.equal(controlOf('RelateMultiSelectCheckBoxesField', true), 'multi')
+  assert.equal(controlOf('RelateMultiSelectCheckBoxesField', false), null)
+  assert.equal(controlOf('RelateEmailAddressField', false), 'text')
+  assert.equal(controlOf('RelateZipCodeField', false), 'text')
+  assert.equal(controlOf('RelatePhoneNumberField', false), 'text')
   assert.equal(controlOf('RelateSingleSelectDropDownField', true), 'select')
   assert.equal(controlOf('RelateSingleSelectDropDownField', false), null)
-  for (const t of ['RelateRelationshipField', 'RelateSignatureSimpleField', 'RelateDocumentLinkNameField', 'RelateMultiSelectCheckBoxesField', 'RelateRadioButtonField', 'RelateMergeReportField', 'RelateSpacerField']) assert.equal(controlOf(t, true), null, t)
+  for (const t of ['RelateRelationshipField', 'RelateSignatureSimpleField', 'RelateDocumentLinkNameField', 'RelateMergeReportField', 'RelateSpacerField']) assert.equal(controlOf(t, true), null, t)
 })
 
 test('dates and times convert to the platform’s text and back', () => {

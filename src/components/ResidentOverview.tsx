@@ -22,19 +22,20 @@ export interface Safety {
 }
 
 /** Loads the safety facts for one resident. `id` is the id the app routes by; `routeId` (active residents in a room) also finds their warnings. */
-export function useSafety(id: string, routeId?: string): Safety {
+export function useSafety(id: string, routeId?: string, rev = 0): Safety {
   const today = useMemo(() => toIso(new Date()), [])
   const [state, setState] = useState<Safety>({ facts: null, watch: [], problem: null })
   useEffect(() => {
     let live = true
-    setState({ facts: null, watch: [], problem: null })
+    // A reload after an edit keeps what is on screen until the new facts arrive.
+    if (rev === 0) setState({ facts: null, watch: [], problem: null })
     Promise.all([fetchResidentFacts(id, today), routeId ? fetchResidentsToWatch().catch(() => []) : Promise.resolve([])])
       .then(([facts, watchers]) => live && setState({ facts, watch: watchers.find((w) => w.residentTopId === routeId)?.signals ?? [], problem: null }))
       .catch((e: unknown) => live && setState({ facts: null, watch: [], problem: e instanceof Error ? e.message : String(e) }))
     return () => {
       live = false
     }
-  }, [id, routeId, today])
+  }, [id, routeId, today, rev])
   return state
 }
 

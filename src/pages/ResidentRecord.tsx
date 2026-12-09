@@ -24,6 +24,8 @@ import { CarePlanSection, PeopleLegalSection, SafetySection, useCare } from '../
 import { formatMoney } from '../lib/formData.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { EditContext, EditableCard } from '../components/RecordEditor.tsx'
+import { EDIT } from '../lib/editSpecs.ts'
 import { ChargeBreakdown } from '../components/ChargeBreakdown.tsx'
 import './ResidentRecord.css'
 
@@ -209,8 +211,7 @@ export function AdmissionCard({ profile }: P) {
 
 export function DiagnosesCard({ profile }: P) {
   return (
-    <div class={card}>
-      <h3>Diagnoses</h3>
+    <EditableCard title="Diagnoses" spec={EDIT.diagnoses} label="Add or change">
       <EntryList
         items={profile.diagnoses.map((d, i) => ({
           key: i,
@@ -222,16 +223,15 @@ export function DiagnosesCard({ profile }: P) {
         }))}
         emptyText="No diagnoses recorded."
       />
-    </div>
+    </EditableCard>
   )
 }
 
 export function AllergiesCard({ profile }: P) {
   return (
-    <div class={card}>
-      <h3>Allergies</h3>
+    <EditableCard title="Allergies" spec={EDIT.allergies} label="Add or change">
       <AllergiesSection allergies={profile.allergies} />
-    </div>
+    </EditableCard>
   )
 }
 
@@ -304,10 +304,12 @@ export function ResidentProfileCards({ profile }: P) {
 // component is reached via the `/residents/:id` route.
 export function ResidentRecord({ id }: { id?: string }) {
   const [state, setState] = useState<LoadState>({ status: 'loading' })
+  // Bumped after an edit: the page reads everything again without going back to "Loading".
+  const [rev, setRev] = useState(0)
 
   useEffect(() => {
     let cancelled = false
-    setState({ status: 'loading' })
+    if (rev === 0) setState({ status: 'loading' })
 
     Promise.all([fetchResidentBillings(), fetchResidentProfile(id ?? '')])
       .then(([result, profile]) => {
@@ -315,7 +317,7 @@ export function ResidentRecord({ id }: { id?: string }) {
         setState({ status: 'ready', result, profile })
       })
       .catch((err: unknown) => {
-        if (cancelled) return
+        if (cancelled || rev > 0) return
         setState({
           status: 'error',
           message: err instanceof Error ? err.message : String(err),
@@ -326,7 +328,7 @@ export function ResidentRecord({ id }: { id?: string }) {
     return () => {
       cancelled = true
     }
-  }, [id])
+  }, [id, rev])
 
   if (state.status === 'loading') {
     return (
@@ -371,14 +373,16 @@ export function ResidentRecord({ id }: { id?: string }) {
 
   const room = rooms.find((r) => r.roomName === billing.roomName)
 
-  return <RecordBody id={id ?? ''} billing={billing} room={room} profile={profile} />
+  return <RecordBody id={id ?? ''} billing={billing} room={room} profile={profile} rev={rev} reload={() => setRev((n) => n + 1)} />
 }
 
 /** An active resident's whole record on one page: banner and alerts, a jump bar, then the sections. */
-function RecordBody({ id, billing, room, profile }: { id: string; billing: ResidentBilling; room: Room | undefined; profile: ResidentProfile }) {
-  const safety = useSafety(id, id)
-  const care = useCare(id)
-  const life = useLife(id)
+function RecordBody({ id, billing, room, profile, rev, reload }: { id: string; billing: ResidentBilling; room: Room | undefined; profile: ResidentProfile; rev: number; reload: () => void }) {
+  const safety = useSafety(id, id, rev)
+  const care = useCare(id, rev)
+  const life = useLife(id, rev)
+  const { recordId } = useRecordId(id)
+  const editing = useMemo(() => (recordId ? { recordId, reload } : null), [recordId, reload])
   const events = useTimeline(life)
   const flags = useFlags(safety, profile, care, life)
   const today = useMemo(() => toIso(new Date()), [])
@@ -386,6 +390,7 @@ function RecordBody({ id, billing, room, profile }: { id: string; billing: Resid
   const top = bannerFacts(profile.demographics?.birthDate ?? null, admitted, today)
 
   return (
+    <EditContext.Provider value={editing}>
     <div class="resident-record-page rr-wide">
       <ResidentBanner name={billing.residentName} where={`${billing.roomName}${room ? ` · ${formatBeds(room)}` : ''}`} ageText={top.ageText} stayText={top.stayText} photoUrl={safety.facts?.photoUrl ?? null} flags={flags} problem={safety.problem} />
       <RecordLayout
@@ -448,6 +453,7 @@ function RecordBody({ id, billing, room, profile }: { id: string; billing: Resid
         }}
       />
     </div>
+    </EditContext.Provider>
   )
 }
 

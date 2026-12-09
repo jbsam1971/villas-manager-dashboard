@@ -114,7 +114,7 @@ export type FieldKind = 'text' | 'memo' | 'date' | 'bool' | 'option' | 'relation
 export function kindOfType(typeName: string): FieldKind {
   const t = typeName.toLowerCase()
   if (/password|biometric|serializable|header|spacer|static|grouper/.test(t)) return 'hidden'
-  if (/checkbox|boolean/.test(t)) return 'bool'
+  if (/checkbox(?!es)|boolean|^relateradiobuttonfield$/.test(t)) return 'bool'
   if (/singleselect|multiselect|multioption|singleoption|optionlist/.test(t)) return 'option'
   if (/relationship/.test(t)) return 'relationship'
   if (/memo/.test(t)) return 'memo'

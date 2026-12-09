@@ -501,7 +501,7 @@ function EntryForm({ source, fields, recordId, presets, dateFieldName, today, on
   const boxes: FormBox[] = useMemo(
     () =>
       fields
-        .filter((f) => f.control && !/^(creation|modified) datetime$/i.test(f.name))
+        .filter((f) => f.control && f.control !== 'multi' && f.control !== 'yesno' && !/^(creation|modified) datetime$/i.test(f.name))
         .map((f) => ({ id: f.id, name: f.name, control: f.control!, required: f.required, choices: f.choices })),
     [fields],
   )

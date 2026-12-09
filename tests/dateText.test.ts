@@ -4,7 +4,7 @@
 //   node_modules/.bin/rolldown tests/dateText.test.ts --format cjs --platform node --file "$TEMP/dateText.v1.test.cjs" && node "$TEMP/dateText.v1.test.cjs"
 
 import assert from 'node:assert/strict'
-import { agoText, friendlyDates, vitalsFreshness } from '../src/lib/dateText.ts'
+import { agoText, friendlyDates, hasEnded, vitalsFreshness } from '../src/lib/dateText.ts'
 
 let passed = 0
 function test(name: string, fn: () => void) {
@@ -75,6 +75,18 @@ test('a reading with no readable date is flagged, never treated as fresh', () =>
   assert.equal(vitalsFreshness(null, '2026-12-08').stale, true)
   assert.equal(vitalsFreshness(null, '2026-12-08').text, 'Date taken not recorded')
   assert.equal(vitalsFreshness('sometime', '2026-12-08').stale, true)
+})
+
+test('an end date has come when it is today or earlier', () => {
+  assert.equal(hasEnded('12/08/2026', '2026-12-08'), true)
+  assert.equal(hasEnded('12/07/2026', '2026-12-08'), true)
+  assert.equal(hasEnded('12/09/2026', '2026-12-08'), false)
+})
+
+test('no end date, or one that cannot be read, is not ended', () => {
+  assert.equal(hasEnded(null, '2026-12-08'), false)
+  assert.equal(hasEnded('', '2026-12-08'), false)
+  assert.equal(hasEnded('someday', '2026-12-08'), false)
 })
 
 console.log(`\n${passed} passed`)

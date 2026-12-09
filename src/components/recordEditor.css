@@ -1,0 +1,99 @@
+/* Edit buttons and the small editor that opens inside a card on a resident's record. */
+
+.rr-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rr-card-head h3 {
+  margin: 0;
+}
+
+.rr-edit-btn {
+  flex: none;
+  padding: 3px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card-bg);
+  color: var(--text-h);
+  font: inherit;
+  font-size: 0.85em;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.rr-edit-btn:hover,
+.rr-edit-btn[aria-expanded='true'] {
+  background: var(--accent-bg);
+}
+
+.rr-edit-panel {
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+}
+
+.rr-edit-panel .pe-form {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+.rr-edit-list {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.rr-edit-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.rr-edit-title {
+  font-weight: 600;
+  color: var(--text-h);
+}
+
+.rr-edit-actions,
+.rr-edit-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.rr-danger {
+  border-color: #c0392b;
+  color: #c0392b;
+}
+
+@media print {
+  .rr-edit-panel {
+    display: none;
+  }
+}
+
+.rr-multi {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rr-edit-ended {
+  font-weight: 400;
+  color: var(--text-muted);
+}

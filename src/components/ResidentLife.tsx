@@ -16,18 +16,19 @@ export interface Life {
 }
 
 /** Loads the Phase 3 facts for one resident. `id` is the id the app routes by. */
-export function useLife(id: string): Life {
+export function useLife(id: string, rev = 0): Life {
   const [state, setState] = useState<Life>({ facts: null, problem: null })
   useEffect(() => {
     let live = true
-    setState({ facts: null, problem: null })
+    // A reload after an edit keeps what is on screen until the new facts arrive.
+    if (rev === 0) setState({ facts: null, problem: null })
     fetchLifeFacts(id)
       .then((facts) => live && setState({ facts, problem: null }))
       .catch((e: unknown) => live && setState({ facts: null, problem: e instanceof Error ? e.message : String(e) }))
     return () => {
       live = false
     }
-  }, [id])
+  }, [id, rev])
   return state
 }
 

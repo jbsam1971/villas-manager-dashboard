@@ -7,7 +7,7 @@ import { gql } from '../gql.ts'
 import { PAGE_SIZE } from '../formRows.ts'
 import { DEMO_UNIT_ID } from '../rooms.ts'
 import { COMMUNITY_RECORD_ID } from '../scheduleWrite.ts'
-import { dateFilter, entryDay, kindOfType, valueText } from './entryLogic.ts'
+import { dateFilter, entryDay, kindOfType, plainText, valueText } from './entryLogic.ts'
 import { controlOf } from './entryForm.ts'
 import type { Choice, Control } from './entryForm.ts'
 import type { Entry, EntryField, FieldKind } from './entryLogic.ts'
@@ -60,6 +60,7 @@ const FORM_QUERY = `
           ... on RelateFieldInterface { name }
           ... on RelateSingleSelectDropDownField { required listOptions { listItems { id displayName } } }
           ... on RelateSingleSelectRadioButtonsField { required listOptions { listItems { id displayName } } }
+          ... on RelateMultiSelectCheckBoxesField { required listOptions { listItems { id displayName } } }
         }
       }
     }
@@ -91,7 +92,7 @@ async function loadFormInfo(formId: string): Promise<FormInfo> {
     const name = (x.name ?? '').trim()
     const kind = kindOfType(x.__typename)
     if (!name || kind === 'hidden') continue
-    const choices = (x.listOptions?.listItems ?? []).map((i) => ({ id: i.id, label: i.displayName }))
+    const choices = (x.listOptions?.listItems ?? []).map((i) => ({ id: i.id, label: plainText(i.displayName) }))
     fields.push({ id: shortFieldId(x.topId), name, kind, control: controlOf(x.__typename, choices.length > 0), required: x.required === true, choices })
   }
   return { label: f.label, fields, summaryNames: f.summaryFields.map((s) => s.name) }

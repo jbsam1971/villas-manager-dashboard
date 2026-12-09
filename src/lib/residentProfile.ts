@@ -14,6 +14,8 @@ import { fetchAllAsResponse } from './formRows.ts'
 import { DEMO_UNIT_ID, resolveResidentRecordTopIds } from './rooms.ts'
 import { getField, extractTextFromHtml, parseIntOrNull, getOptionText } from './formData.ts'
 import type { FormEntryDataItem } from './formData.ts'
+import { hasEnded } from './dateText.ts'
+import { toIso } from './roomRules.ts'
 
 const CLIENT_INFO_FORM_ID = '1000001__FID_clientInfo'
 const ADMISSIONS_FORM_ID = '1000001__FID_admissions'
@@ -74,11 +76,13 @@ const DIAGNOSES_FIELD_IDS = [
 const LABEL_ALLERGY_NAME = 'Allergy Name'
 const LABEL_ALLERGY_ONSET_DATE = 'Onset Date'
 const LABEL_ALLERGY_SEVERITY = 'Severity'
+const LABEL_ALLERGY_END = 'End Date'
 
 const ALLERGIES_FIELD_IDS = [
   '1000101__GID_2785386', // Allergy Name
   '1000101__GID_2785387', // Onset Date
   '1000101__GID_2785388', // Severity
+  '1000101__GID_2785390', // End Date (an allergy cannot be deleted, only ended)
 ]
 
 // Providers (multi-entry)
@@ -189,6 +193,8 @@ export interface AllergyEntry {
   allergyName: string | null
   onsetDate: string | null
   severity: string | null
+  /** When the allergy was ended (it stays on the platform, but is no longer shown as an allergy). */
+  endDate: string | null
 }
 
 export interface ProviderEntry {
@@ -263,8 +269,12 @@ function parseAllergy(row: ProfileRow): AllergyEntry {
     allergyName: getOptionText(getField(data, LABEL_ALLERGY_NAME)),
     onsetDate: getOptionText(getField(data, LABEL_ALLERGY_ONSET_DATE)),
     severity: getOptionText(getField(data, LABEL_ALLERGY_SEVERITY)),
+    endDate: getOptionText(getField(data, LABEL_ALLERGY_END)),
   }
 }
+
+/** Allergies that are still in effect: an ended allergy is left out everywhere an allergy is shown. */
+const stillAllergic = (a: AllergyEntry): boolean => !hasEnded(a.endDate, toIso(new Date()))
 
 function parseProvider(row: ProfileRow): ProviderEntry {
   const data = row.formEntry.data
@@ -401,7 +411,7 @@ export async function fetchResidentProfile(residentTopId: string): Promise<Resid
     demographics: clientInfoRow ? parseDemographics(clientInfoRow) : null,
     admissions: rowsForResident(admissionsData, resolvedId).map(parseAdmission),
     diagnoses: rowsForResident(diagnosesData, resolvedId).map(parseDiagnosis),
-    allergies: rowsForResident(allergiesData, resolvedId).map(parseAllergy),
+    allergies: rowsForResident(allergiesData, resolvedId).map(parseAllergy).filter(stillAllergic),
     providers: rowsForResident(providersData, resolvedId).map(parseProvider),
     vitalSigns: sortVitalSignsDescending(rowsForResident(vitalSignsData, resolvedId).map(parseVitalSigns)),
     contacts: sortContactsAscending(rowsForResident(contactsData, resolvedId).map(parseContact)),
@@ -436,7 +446,10 @@ export async function fetchAllResidentProfiles(): Promise<Map<string, ResidentPr
   for (const r of info.formEntries.rows) of(r).demographics ??= parseDemographics(r)
   for (const r of admissions.formEntries.rows) of(r).admissions.push(parseAdmission(r))
   for (const r of diagnoses.formEntries.rows) of(r).diagnoses.push(parseDiagnosis(r))
-  for (const r of allergies.formEntries.rows) of(r).allergies.push(parseAllergy(r))
+  for (const r of allergies.formEntries.rows) {
+    const a = parseAllergy(r)
+    if (stillAllergic(a)) of(r).allergies.push(a)
+  }
   for (const r of providers.formEntries.rows) of(r).providers.push(parseProvider(r))
   for (const r of vitals.formEntries.rows) of(r).vitalSigns.push(parseVitalSigns(r))
   for (const r of contacts.formEntries.rows) of(r).contacts.push(parseContact(r))

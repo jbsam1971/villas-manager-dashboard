@@ -10,6 +10,9 @@ import type { ResidentFacts } from '../lib/residentFacts.ts'
 import type { ResidentProfile } from '../lib/residentProfile.ts'
 import { toIso } from '../lib/roomRules.ts'
 import { parseDay } from '../lib/reports/reportLogic.ts'
+import { EDIT } from '../lib/editSpecs.ts'
+import type { EditSpec } from '../lib/recordEdit.ts'
+import { EditableCard } from './RecordEditor.tsx'
 
 export interface Care {
   facts: CareFacts | null
@@ -17,11 +20,12 @@ export interface Care {
 }
 
 /** Loads the care facts for one resident. `id` is the id the app routes by. */
-export function useCare(id: string): Care {
+export function useCare(id: string, rev = 0): Care {
   const [state, setState] = useState<Care>({ facts: null, problem: null })
   useEffect(() => {
     let live = true
-    setState({ facts: null, problem: null })
+    // A reload after an edit keeps what is on screen until the new facts arrive.
+    if (rev === 0) setState({ facts: null, problem: null })
     resolveRecordId(id)
       .then((recordId) => fetchCareFacts(id, recordId))
       .then((facts) => live && setState({ facts, problem: null }))
@@ -29,7 +33,7 @@ export function useCare(id: string): Care {
     return () => {
       live = false
     }
-  }, [id])
+  }, [id, rev])
   return state
 }
 
@@ -43,12 +47,11 @@ export function Pill({ tone, children }: { tone: 'high' | 'warn' | 'ok' | 'info'
   return <span class={`rr-pill rr-pill-${tone}`}>{children}</span>
 }
 
-export function Card({ title, children }: { title: string; children: preact.ComponentChildren }) {
+export function Card({ title, edit, editLabel, children }: { title: string; edit?: EditSpec; editLabel?: string; children: preact.ComponentChildren }) {
   return (
-    <div class="resident-record-card resident-record-section-card">
-      <h3>{title}</h3>
+    <EditableCard title={title} spec={edit} label={editLabel}>
       {children}
-    </div>
+    </EditableCard>
   )
 }
 
@@ -64,7 +67,7 @@ export function PeopleLegalSection({ care, facts, profile, extra }: { care: Care
     <section id="rr-people" class="rr-section" aria-label="People and legal">
       <h2>People and legal</h2>
       <div class="rr-grid">
-        <Card title="Who to call, and for what">
+        <Card title="Who to call, and for what" edit={EDIT.contacts} editLabel="Add or change">
           {gaps.length > 0 && (
             <p class="rr-gap">
               <strong>Not recorded:</strong> {gaps.join(', ')}
@@ -97,7 +100,7 @@ export function PeopleLegalSection({ care, facts, profile, extra }: { care: Care
           )}
         </Card>
 
-        <Card title="Code status and advance directives">
+        <Card title="Code status and advance directives" edit={EDIT.codeStatus} editLabel="Change code status">
           <p class="rr-line">
             <strong>Code status:</strong>{' '}
             {code ? <Pill tone={code.standsOut ? 'high' : 'info'}>{code.text}</Pill> : <Pill tone="warn">Not recorded</Pill>}
