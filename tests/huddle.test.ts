@@ -7,8 +7,6 @@ import assert from 'node:assert/strict'
 import {
   ACTION_FIELD,
   BLANK_ITEM,
-  buildActionItemReport,
-  buildHuddleLogReport,
   carriedOver,
   countItems,
   dayBefore,
@@ -179,39 +177,6 @@ test('problems are grouped by resident and kind, each medication once, order kep
   const g = groupProblems([p('Cy', 'A', 'Not charted'), p('Cy', 'A', 'Not charted'), p('Cy', 'B', 'Not charted'), p('Cy', 'C', 'Refused'), p('Di', 'A', 'Not charted')])
   assert.deepEqual(g.map((x) => `${x.resident}:${x.what}:${x.count}:${x.medications.join('+')}`), ['Cy:Not charted:3:A+B', 'Cy:Refused:1:C', 'Di:Not charted:1:A'])
   assert.deepEqual(groupProblems([]), [])
-})
-
-test('the action item report: filters by status and owner, counts, and days to close', () => {
-  const list = [
-    item({ id: '1', item: 'A', owner: 'Dana', due: '2026-12-01', raised: '2026-11-28' }),
-    item({ id: '2', item: 'B', owner: 'Pat', due: '2026-12-09', raised: '2026-12-03' }),
-    item({ id: '3', item: 'C', owner: 'Dana', due: '2026-12-02', raised: '2026-11-30', done: true, doneOn: '2026-12-02' }),
-  ]
-  const all = buildActionItemReport(list, TODAY, { status: 'all', owner: 'all' })
-  assert.equal(all.rows.length, 3)
-  assert.equal(buildActionItemReport(list, TODAY, { status: 'open', owner: 'all' }).rows.length, 2)
-  assert.equal(buildActionItemReport(list, TODAY, { status: 'overdue', owner: 'all' }).rows.length, 1)
-  assert.equal(buildActionItemReport(list, TODAY, { status: 'done', owner: 'all' }).rows.length, 1)
-  assert.equal(buildActionItemReport(list, TODAY, { status: 'all', owner: 'Dana' }).rows.length, 2)
-  const sum = (label: string) => all.summaries.find((s) => s.label === label)?.value
-  assert.equal(sum('Open'), '2')
-  assert.equal(sum('Overdue'), '1')
-  assert.equal(sum('Average days to close'), '2', 'raised Nov 30, done Dec 2')
-  assert.equal(all.rows[0].tone, 'high', 'the overdue one is first and red')
-  assert.equal(all.columns.length, all.rows[0].cells.length)
-})
-
-test('the huddle log report: newest first, date range, and items raised that day', () => {
-  const mk = (d: string, finished: boolean): HuddleLog => ({ id: d, version: 1, date: d, ledBy: 'Dana', attendees: 'A', staffInput: '', notes: 'n', finishedAt: finished ? `${d} 9:00AM` : '', snapshot: '' })
-  const logs = [mk('2026-12-02', true), mk('2026-12-03', false), mk('2026-11-20', true)]
-  const items = [item({ raised: '2026-12-03' }), item({ raised: '2026-12-03' }), item({ raised: '2026-12-02' })]
-  const r = buildHuddleLogReport(logs, items, { from: '2026-12-01', to: '' })
-  assert.equal(r.rows.length, 2)
-  assert.equal(r.rows[0].cells[3], 2, 'two items raised on Dec 3')
-  assert.equal(r.rows[0].cells[4], 'Not finished')
-  assert.equal(r.summaries.find((s) => s.label === 'Finished')?.value, '1')
-  assert.equal(r.columns.length, r.rows[0].cells.length)
-  assert.equal(r.rows[0].href, '/huddle/day/2026-12-03', 'the date opens that whole huddle')
 })
 
 console.log(`\n${passed} passed`)

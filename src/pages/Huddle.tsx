@@ -369,9 +369,6 @@ export function Huddle() {
           <button type="button" class="staff-button" onClick={() => window.print()}>
             {finished ? 'Print this huddle' : 'Print huddle sheet'}
           </button>
-          <Link class="staff-button" href="/huddle/past">
-            Past huddles
-          </Link>
         </div>
       </header>
 
@@ -386,7 +383,9 @@ export function Huddle() {
           <section class="staff-panel hd-section hd-noprint" aria-label="Action items still open">
             <div class="staff-panel-head">
               <h2>Action items still open</h2>
-              <span class="staff-count">Tick one when it is done</span>
+              <span class="staff-count">
+                Tick one when it is done · <Link href="/huddle/actions">See every action item</Link>
+              </span>
             </div>
             {items.filter((a) => !a.done).length === 0 ? (
               <p class="staff-muted">Every action item is done.</p>
@@ -438,6 +437,9 @@ export function Huddle() {
               <span class="staff-muted">closed this week</span>
             </div>
           </div>
+          <p class="staff-muted hd-noprint hd-actions-link">
+            <Link href="/huddle/actions">See every action item, by date or owner</Link>
+          </p>
 
           <HuddleSection n={1} title="Close the loop on earlier items" note="Start here: what was promised at the last huddle?">
             {saved.status === 'loading' ? (

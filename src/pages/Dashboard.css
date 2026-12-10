@@ -1090,3 +1090,23 @@
   font-size: 12px;
   color: var(--db-text-secondary);
 }
+
+/* The one huddle button, with a small line under it showing how many action items are open. */
+.mh-huddle-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+
+.mh-huddle-open {
+  font-size: 0.8rem;
+  text-align: center;
+  color: var(--db-text-secondary);
+  text-decoration: underline;
+}
+
+.mh-huddle-open-bad {
+  color: var(--db-status-error-ink, #8f1d22);
+  font-weight: 600;
+}

@@ -5,7 +5,6 @@
 // and how move-ins are trending. Each has a pure builder (tested in tests/reports.test.ts) and a definition that reads the live data.
 
 import { fetchResidentBillings } from '../billing.ts'
-import { buildActionItemReport, buildHuddleLogReport, fetchActionItems, fetchHuddleLogs } from '../huddle.ts'
 import type { ResidentBilling } from '../billing.ts'
 import { fetchResidentLists } from '../residentRecords.ts'
 import { fetchRoomLog } from '../roomHistory.ts'
@@ -378,48 +377,6 @@ export const COMMUNITY_REPORTS: GroupDef = {
       blurb: 'Move-ins and re-admissions for each month of a year, to see the trend.',
       filters: [{ id: 'year', label: 'Year', kind: 'select', loadOptions: async () => yearOptions(await loadFacts()), defaultValue: () => String(new Date().getFullYear()) }],
       run: async (v) => buildMoveInsReport(await loadFacts(), v.year || String(new Date().getFullYear())),
-    },
-    {
-      id: 'huddle-actions',
-      group: 'community',
-      title: 'Huddle Action Items',
-      blurb: 'Every action item raised in the morning huddle: who owns it, when it is due, and whether it is done.',
-      filters: [
-        {
-          id: 'status',
-          label: 'Show',
-          kind: 'select',
-          options: [
-            { value: 'open', label: 'Open items' },
-            { value: 'overdue', label: 'Overdue only' },
-            { value: 'done', label: 'Done' },
-            { value: 'all', label: 'All items' },
-          ],
-          defaultValue: () => 'open',
-        },
-        {
-          id: 'owner',
-          label: 'Owner',
-          kind: 'select',
-          loadOptions: async () => [{ value: 'all', label: 'Everyone' }, ...[...new Set((await fetchActionItems()).map((a) => a.owner).filter(Boolean))].sort().map((o) => ({ value: o, label: o }))],
-          defaultValue: () => 'all',
-        },
-      ],
-      run: async (v) => buildActionItemReport(await fetchActionItems(), toIso(new Date()), { status: v.status || 'open', owner: v.owner || 'all' }),
-    },
-    {
-      id: 'huddle-log',
-      group: 'community',
-      title: 'Morning Huddle Log',
-      blurb: 'The huddles held, who led and attended each, how many action items it raised, and its notes.',
-      filters: [
-        { id: 'from', label: 'From', kind: 'date', defaultValue: () => { const d = new Date(); d.setDate(d.getDate() - 30); return toIso(d) } },
-        { id: 'to', label: 'To', kind: 'date', defaultValue: () => toIso(new Date()) },
-      ],
-      run: async (v) => {
-        const [logs, items] = await Promise.all([fetchHuddleLogs(), fetchActionItems()])
-        return buildHuddleLogReport(logs, items, { from: v.from || '', to: v.to || '' })
-      },
     },
     {
       id: 'room-rate-history',

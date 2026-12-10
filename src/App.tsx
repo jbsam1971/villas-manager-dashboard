@@ -12,6 +12,7 @@ import { RoomRecord } from './pages/RoomRecord.tsx'
 import { Settings } from './pages/Settings.tsx'
 import { Huddle } from './pages/Huddle.tsx'
 import { HuddleDay } from './pages/HuddleDay.tsx'
+import { HuddleActions } from './pages/HuddleActions.tsx'
 import { HuddlePast } from './pages/HuddlePast.tsx'
 import { PastEntries, PastEntriesHome } from './pages/PastEntries.tsx'
 import { useBranding } from './lib/brandingStore.ts'
@@ -197,10 +198,20 @@ export function App() {
                 <IconToday />
                 Today
               </Link>
-              <Link activeClassName="active" href="/huddle">
-                <IconHuddle />
-                Morning Huddle
-              </Link>
+              <NavGroup icon={<IconHuddle />} label="Morning Huddle" active={menuGroup === 'huddle'}>
+                <Link href="/huddle" class={`db-nav-sublink${path === '/huddle' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Start today’s huddle
+                </Link>
+                <Link href="/huddle/actions" class={`db-nav-sublink${path.split('?')[0] === '/huddle/actions' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Action items
+                </Link>
+                <Link href="/huddle/past" class={`db-nav-sublink${path === '/huddle/past' || path.startsWith('/huddle/day/') ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Past huddles
+                </Link>
+              </NavGroup>
               <NavGroup icon={<IconStaffing />} label="HR & Staffing" active={menuGroup === 'staff'}>
                 <Link href="/staff" class={`db-nav-sublink${onActiveStaff ? ' active' : ''}`}>
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
@@ -320,6 +331,7 @@ export function App() {
           <Route path="/residents/:id" component={ResidentRecord} />
           <Route path="/settings" component={Settings} />
           <Route path="/huddle" component={Huddle} />
+          <Route path="/huddle/actions" component={HuddleActions} />
           <Route path="/huddle/past" component={HuddlePast} />
           <Route path="/huddle/day/:date" component={HuddleDay} />
           <Route path="/history" component={PastEntriesHome} />

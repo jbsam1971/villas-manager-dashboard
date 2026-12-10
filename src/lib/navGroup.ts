@@ -39,12 +39,13 @@ export function afterClick(s: NavGroupState): { pinned: boolean; hoverBlocked: b
 }
 
 /** Whether a page belongs to one of the menu groups, from its address. */
-export function groupOfPath(path: string): 'staff' | 'residents' | 'providers' | 'medications' | 'reports' | null {
+export function groupOfPath(path: string): 'staff' | 'residents' | 'providers' | 'medications' | 'reports' | 'huddle' | null {
   const p = path.split('?')[0]
   if (p === '/staff' || p.startsWith('/staff/') || p === '/schedule' || p.startsWith('/schedule/') || p === '/timecards' || p.startsWith('/timecards/') || p === '/payroll' || p.startsWith('/payroll/')) return 'staff'
   if (p === '/residents' || p.startsWith('/residents/') || p === '/rooms' || p.startsWith('/rooms/')) return 'residents'
   if (p === '/providers' || p.startsWith('/providers/')) return 'providers'
   if (p === '/mar' || p.startsWith('/mar/')) return 'medications'
+  if (p === '/huddle' || p.startsWith('/huddle/')) return 'huddle'
   if (p === '/reports' || p.startsWith('/reports/')) return 'reports'
   return null
 }

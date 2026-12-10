@@ -16,6 +16,10 @@ import {
   getHospitalTransfers,
 } from '../lib/placeholders/morningHuddle.ts'
 import type { Tone } from '../lib/placeholders/morningHuddle.ts'
+import { countItems, fetchActionItems, fetchHuddleLogs } from '../lib/huddle.ts'
+import type { ItemCounts } from '../lib/huddle.ts'
+import { TODAY_BUTTON, todayHuddle } from '../lib/huddleActions.ts'
+import type { TodayHuddle } from '../lib/huddleActions.ts'
 import { fetchRooms } from '../lib/rooms.ts'
 import { fetchResidentsToWatch } from '../lib/residentWarnings.ts'
 import type { ResidentToWatch } from '../lib/residentWarnings.ts'
@@ -112,6 +116,24 @@ export function Dashboard() {
   const [realData, setRealData] = useState<RealDataState>({ status: 'loading' })
   const [staffingState, setStaffingState] = useState<StaffingState>({ status: 'loading' })
   const [labor, setLabor] = useState<{ snap: LaborSnapshot; onClock: number; period: string } | null>(null)
+  // The one huddle button says what to do next (start, continue, or view today's finished huddle) and how many action items are open.
+  const [huddleToday, setHuddleToday] = useState<TodayHuddle>('not-started')
+  const [openItems, setOpenItems] = useState<ItemCounts | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    const today = localToday()
+    Promise.all([fetchHuddleLogs(), fetchActionItems()])
+      .then(([logs, items]) => {
+        if (cancelled) return
+        setHuddleToday(todayHuddle(logs, today))
+        setOpenItems(countItems(items, today))
+      })
+      .catch(() => undefined) // the button still works as "Start morning huddle"
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Labor numbers come from the same timecards as the Timecards screen: overtime, care hours per resident day, call-offs, no-shows.
   useEffect(() => {
@@ -227,9 +249,17 @@ export function Dashboard() {
             <IconExport />
             Export
           </button>
-          <Link class="mh-btn mh-btn-primary" href="/huddle">
-            Start morning huddle
-          </Link>
+          <div class="mh-huddle-cta">
+            <Link class="mh-btn mh-btn-primary" href="/huddle">
+              {TODAY_BUTTON[huddleToday]}
+            </Link>
+            {openItems && openItems.open > 0 && (
+              <Link class={`mh-huddle-open${openItems.overdue > 0 ? ' mh-huddle-open-bad' : ''}`} href="/huddle/actions">
+                {openItems.open} open action {openItems.open === 1 ? 'item' : 'items'}
+                {openItems.overdue > 0 ? ` · ${openItems.overdue} overdue` : ''}
+              </Link>
+            )}
+          </div>
         </div>
       </header>
 
@@ -259,9 +289,6 @@ export function Dashboard() {
             </ul>
           </div>
           <div class="mh-overnight-actions">
-            <Link class="mh-btn mh-btn-primary" href="/huddle">
-              Open huddle notes
-            </Link>
             <a class="mh-btn mh-btn-outline-dark" href="#">
               See the {overnight.sourceEntryCount} source entries
             </a>
