@@ -25,6 +25,8 @@ import { fetchResidentsToWatch } from '../lib/residentWarnings.ts'
 import type { ResidentToWatch } from '../lib/residentWarnings.ts'
 import { GqlError } from '../lib/gql.ts'
 import { fetchScheduleData } from '../lib/scheduleData.ts'
+import { fetchMedPassByShiftYesterday } from '../lib/medPassByShift.ts'
+import type { MedPassByShiftResult } from '../lib/medPassByShift.ts'
 import { buildStaffingToday } from '../lib/scheduling/today.ts'
 import { laborSnapshot } from '../lib/timekeeping/actuals.ts'
 import type { LaborSnapshot } from '../lib/timekeeping/actuals.ts'
@@ -37,15 +39,17 @@ import './Dashboard.css'
 
 // Most of this page is still the sample-data port of the reviewed Design
 // artifact mockup (Direction A · deepBLU) — every number from
-// src/lib/placeholders/morningHuddle.ts is still rendered synchronously and
-// is clearly labeled sample data. Two pieces are now wired to real BlueStep
-// data (see the `useEffect` below): the resident count in the header, and
-// the "Residents to watch" panel, backed by BlueStep's own auto-generated
-// dashboard-warning entries (lib/residentWarnings.ts) — confirmed live
-// against Jen's Sandbox this session. Everything else (KPIs, occupancy
-// trend, units breakdown, falls heat map, med pass, staffing, survey
-// readiness, incidents, hospital transfers) still needs its own live
-// discovery pass before it can be wired for real — not assumed here.
+// src/lib/placeholders/morningHuddle.ts not listed below is still rendered
+// synchronously and is clearly labeled sample data. Wired to real BlueStep
+// data so far (see the `useEffect`s below): the resident count in the
+// header, "Residents to watch" (lib/residentWarnings.ts), the revenue
+// panel, "Staffing today" (lib/scheduleData.ts), the labor numbers
+// (lib/timekeeping), and "Med pass by shift" (lib/medPassByShift.ts, read
+// from yesterday's real MAR rows — see that file for the shift-bucketing
+// judgment calls it documents). Everything else (KPIs, occupancy trend,
+// units breakdown, falls heat map, survey readiness, incidents, hospital
+// transfers) still needs its own live discovery pass before it can be wired
+// for real — not assumed here.
 
 type RealDataState =
   | { status: 'loading' }
@@ -53,6 +57,7 @@ type RealDataState =
   | { status: 'ready'; occupiedRoomCount: number; totalRoomCount: number; residentsToWatch: ResidentToWatch[] }
 
 type StaffingState = { status: 'loading' } | { status: 'error' } | { status: 'live'; value: StaffingToday }
+type MedPassState = { status: 'loading' } | { status: 'error' } | { status: 'live'; value: MedPassByShiftResult }
 
 function localToday(): string {
   const d = new Date()
@@ -115,6 +120,7 @@ export function Dashboard() {
   const [overnightVisible, setOvernightVisible] = useState(true)
   const [realData, setRealData] = useState<RealDataState>({ status: 'loading' })
   const [staffingState, setStaffingState] = useState<StaffingState>({ status: 'loading' })
+  const [medPassState, setMedPassState] = useState<MedPassState>({ status: 'loading' })
   const [labor, setLabor] = useState<{ snap: LaborSnapshot; onClock: number; period: string } | null>(null)
   // The one huddle button says what to do next (start, continue, or view today's finished huddle) and how many action items are open.
   const [huddleToday, setHuddleToday] = useState<TodayHuddle>('not-started')
@@ -172,6 +178,17 @@ export function Dashboard() {
     }
   }, [])
 
+  // "Med pass by shift" comes from yesterday's real MAR rows — see lib/medPassByShift.ts for the shift-bucketing rules.
+  useEffect(() => {
+    let cancelled = false
+    fetchMedPassByShiftYesterday()
+      .then((value) => !cancelled && setMedPassState({ status: 'live', value }))
+      .catch(() => !cancelled && setMedPassState({ status: 'error' }))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
   useEffect(() => {
     let cancelled = false
     setRealData({ status: 'loading' })
@@ -205,7 +222,7 @@ export function Dashboard() {
   const unitSegments = getUnitsBreakdown()
   const leasing = getLeasingSummary()
   const falls = getFallsHeatmap()
-  const medPass = getMedPassByShift()
+  const medPass = medPassState.status === 'live' ? medPassState.value : getMedPassByShift()
   const staffing = staffingState.status === 'live' ? staffingState.value : getStaffingToday()
   const survey = getSurveyReadiness()
   const openIncidents = getOpenIncidentReports()
@@ -535,7 +552,10 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--medpass">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Med pass by shift</h2>
-            <span class="mh-panel-note">Yesterday</span>
+            <span class="mh-panel-note">
+              Yesterday ·{' '}
+              {medPassState.status === 'live' ? 'Live from the MAR' : medPassState.status === 'loading' ? 'Loading…' : 'Sample data (could not load)'}
+            </span>
           </div>
           <div class="mh-panel-body">
             {medPass.shifts.map((shift) => (
@@ -756,8 +776,9 @@ export function Dashboard() {
       </div>
 
       <p class="mh-footer">
-        "Residents to watch" and the resident count above are live from BlueStep. Everything else on this page is
-        still sample data for design review.
+        Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
+        the labor numbers, and "Med pass by shift." Everything else on this page is still sample data for design
+        review.
       </p>
     </div>
   )
