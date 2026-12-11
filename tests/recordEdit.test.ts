@@ -8,6 +8,7 @@ import { inputFromText, platformValue, sameInput, valuesToSend } from '../src/li
 import type { FormBox } from '../src/lib/entries/entryForm.ts'
 import { boxesFor, endInfo, endValues, entryTitle, errorText, fieldNumber, startingInputs, withAlsoSet } from '../src/lib/recordEdit.ts'
 import type { FormInfo } from '../src/lib/entries/entryData.ts'
+import { EDIT } from '../src/lib/editSpecs.ts'
 import type { Entry } from '../src/lib/entries/entryLogic.ts'
 
 let passed = 0
@@ -146,6 +147,33 @@ test('ending an entry sends today’s date and anything else the platform wants'
 test('a clash with someone else’s change is explained in plain words', () => {
   assert.match(errorText(new Error('CONCURRENT_MODIFICATION: row')), /Someone else changed this/)
   assert.equal(errorText(new Error('Nope')), 'Nope')
+})
+
+test('batch A: insurance shows its chosen boxes in order with plain names, and never the file or signature fields', () => {
+  const ins: FormInfo = {
+    label: 'Insurance Information',
+    summaryNames: [],
+    fields: [
+      { id: '1000101___9', name: 'Verfied', kind: 'text', control: null, required: false, choices: [] },
+      { id: '1000101___8', name: 'Insurance link', kind: 'text', control: null, required: false, choices: [] },
+      { id: '1000101___3', name: 'Medicare #', kind: 'text', control: 'text', required: false, choices: [] },
+      { id: '1000101___1', name: 'Insurance Company', kind: 'text', control: 'text', required: false, choices: [] },
+      { id: '1000101___2', name: 'sec Insurance Company', kind: 'text', control: 'text', required: false, choices: [] },
+    ],
+  }
+  const boxes = boxesFor(ins, EDIT.insurance)
+  assert.deepEqual(boxes.map((b) => b.label), ['Primary insurance company', 'Secondary insurance company', 'Medicare number'])
+})
+
+test('batch A: every on-screen name belongs to a field the card actually edits (no typos)', () => {
+  for (const [key, spec] of Object.entries(EDIT)) {
+    const s = spec as { labels?: Record<string, string>; names?: string[]; titleNames?: string[] }
+    for (const n of Object.keys(s.labels ?? {})) assert.ok(s.names?.includes(n), `${key}: label for "${n}" has no matching field`)
+    for (const n of s.titleNames ?? []) assert.ok(!s.names || s.names.includes(n) || ['Full Name', 'Diagnosis'].includes(n), `${key}: title field "${n}" is not edited (platform-filled names excepted)`)
+  }
+  assert.equal(EDIT.documents.formId, '1000001__FID_residentDocuments')
+  assert.equal(EDIT.immunizations.multi, true)
+  assert.equal(EDIT.insurance.multi, false)
 })
 
 console.log(`\n${passed} passed`)

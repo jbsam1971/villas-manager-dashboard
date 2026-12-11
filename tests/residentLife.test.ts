@@ -154,6 +154,17 @@ test('banner alerts name the expired and expiring-soon documents; files without 
   assert.deepEqual(a.soon, ['Photo ID (Driver license)'])
 })
 
+test('a document listed on Resident Documents shows and is checked for expiry before its file is attached', () => {
+  const items = [
+    { kind: 'TB test', title: 'TB test', date: null, url: '', expires: '11/01/2026', filed: true },
+    { kind: 'Insurance card', title: 'Primary insurance card', date: null, url: '' },
+  ]
+  const d = documentsFrom(items, TODAY)
+  assert.deepEqual(d.docs.map((x) => x.kind), ['TB test'])
+  assert.equal(d.docs[0].status!.state, 'expired')
+  assert.deepEqual(documentAlerts(items, TODAY).expired, ['TB test'])
+})
+
 test('time of day is read for ordering within a day', () => {
   assert.ok(whenMs('01/29/2019 6:59PM') > whenMs('01/29/2019 6:59AM'))
   assert.ok(whenMs('01/29/2019 12:30AM') < whenMs('01/29/2019 1:00AM'))

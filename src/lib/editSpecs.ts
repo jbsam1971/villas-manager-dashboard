@@ -28,4 +28,56 @@ export const EDIT = {
   },
   /** Code status is one answer on the Individual Worksheet (Yes = DNR, No = full code). */
   codeStatus: { formId: fid('indWork'), noun: 'code status', multi: false, fieldIds: ['1000101__GID_248241'] },
+  // Stage 2, batch A. Files (scanned cards, records) cannot be attached from here yet; they are left alone on a change.
+  immunizations: {
+    formId: '1000001___1112517',
+    noun: 'immunization',
+    multi: true,
+    titleNames: ['Immunization', 'Date'],
+    names: ['Immunization', 'Date', 'Follow-up Date', 'Immunization Notes'],
+    labels: { 'Immunization Notes': 'Notes', 'Follow-up Date': 'Follow-up date (next dose due)' },
+  },
+  /** One set of insurance answers per resident: primary, secondary, prescription, Medicare/Medicaid and the insurance contact. */
+  insurance: {
+    formId: '1000001___1112369',
+    noun: 'insurance',
+    multi: false,
+    names: [
+      'Insurance Company', 'Policy/Identification Number', 'Subscriber/Group Number', 'Insurance Phone', 'Insurance Effective Date',
+      'sec Insurance Company', 'sec Policy/Identification Number', 'sec Subscriber/Group Number', 'sec Insurance Phone', 'sec Insurance Effective Date',
+      'Prescript Ins Co', 'Policy/ID #', 'Subscr/Group #', 'Bin #', 'Prescript Phone', 'Prescription Effective Date',
+      'Medicare #', 'Has Medicaid', 'Medicaid #', 'Insurance Rep', 'Insurance Rep Phone',
+    ],
+    labels: {
+      'Insurance Company': 'Primary insurance company',
+      'Policy/Identification Number': 'Primary policy number',
+      'Subscriber/Group Number': 'Primary group number',
+      'Insurance Phone': 'Primary insurance phone',
+      'Insurance Effective Date': 'Primary effective date',
+      'sec Insurance Company': 'Secondary insurance company',
+      'sec Policy/Identification Number': 'Secondary policy number',
+      'sec Subscriber/Group Number': 'Secondary group number',
+      'sec Insurance Phone': 'Secondary insurance phone',
+      'sec Insurance Effective Date': 'Secondary effective date',
+      'Prescript Ins Co': 'Prescription insurance company',
+      'Policy/ID #': 'Prescription policy number',
+      'Subscr/Group #': 'Prescription group number',
+      'Bin #': 'Prescription BIN number',
+      'Prescript Phone': 'Prescription insurance phone',
+      'Prescription Effective Date': 'Prescription effective date',
+      'Medicare #': 'Medicare number',
+      'Has Medicaid': 'Has Medicaid?',
+      'Medicaid #': 'Medicaid number',
+      'Insurance Rep': 'Insurance contact (name)',
+      'Insurance Rep Phone': 'Insurance contact phone',
+    },
+  },
+  /** The Resident Documents form made for expiry checks (2026-12-08). */
+  documents: {
+    formId: fid('residentDocuments'),
+    noun: 'document',
+    multi: true,
+    titleNames: ['Document type', 'Date on document'],
+    names: ['Document type', 'Date on document', 'Expires on', 'Notes'],
+  },
 } satisfies Record<string, EditSpec>

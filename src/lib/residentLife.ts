@@ -248,6 +248,8 @@ export interface DocItem {
   /** When the document stops being valid. Only documents filed on the Resident Documents form have one. */
   expires?: string | null
   notes?: string
+  /** Filed on the Resident Documents form: listed (and checked for expiry) even before a file is attached. */
+  filed?: boolean
 }
 
 /** The kinds a manager expects to find. When none is on file the page says so. */
@@ -288,7 +290,7 @@ const attention = { expired: 0, soon: 1, ok: 2 } as const
 export function documentsFrom(items: DocItem[], today: string): DocList {
   const t = (s: string | null | undefined) => parseDay(s ?? null)?.getTime() ?? -Infinity
   const docs = items
-    .filter((d) => d.url !== '')
+    .filter((d) => d.url !== '' || d.filed)
     .map((d) => ({ ...d, dateText: parseDay(d.date) ? longDate(parseDay(d.date)!) : '', status: expiryStatus(d.expires, today) }))
     .sort((a, b) => {
       const ra = a.status ? attention[a.status.state] : 2
@@ -307,7 +309,7 @@ export interface DocAlerts {
 
 /** The documents that need a person: names of the expired ones and of those expiring soon, for the banner. */
 export function documentAlerts(items: DocItem[], today: string): DocAlerts {
-  const withStatus = items.filter((d) => d.url !== '').map((d) => ({ d, s: expiryStatus(d.expires, today) }))
+  const withStatus = items.filter((d) => d.url !== '' || d.filed).map((d) => ({ d, s: expiryStatus(d.expires, today) }))
   const name = (d: DocItem) => d.kind + (d.title && d.title !== d.kind ? ` (${d.title})` : '')
   return {
     expired: withStatus.filter((x) => x.s?.state === 'expired').map((x) => name(x.d)),

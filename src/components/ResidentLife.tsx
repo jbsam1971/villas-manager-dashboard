@@ -8,6 +8,7 @@ import { changesFrom, coverageFrom, dailyRhythm, documentsFrom, FILTERS, filterT
 import type { ChangeLine, DocItem, TimelineEvent, TimelineFilter } from '../lib/residentLife.ts'
 import type { CareFacts } from '../lib/residentCareFacts.ts'
 import { Card, Pill, useToday } from './ResidentCare.tsx'
+import { EDIT } from '../lib/editSpecs.ts'
 import { jumpTo } from './ResidentBanner.tsx'
 
 export interface Life {
@@ -126,7 +127,7 @@ export function ImmunizationsCard({ life, today }: { life: Life; today: string }
   const items = f ? immunizationsFrom(f.immunizations, today) : []
   return (
     <div id="rr-immun">
-      <Card title="Immunizations">
+      <Card title="Immunizations" edit={EDIT.immunizations} editLabel="Add or change">
         {!f ? (
           <Loading life={life} />
         ) : items.length === 0 ? (
@@ -165,6 +166,7 @@ export function ImmunizationsCard({ life, today }: { life: Life; today: string }
 // ---------- Insurance and documents (in Room, billing and records) ----------
 
 function DocLink({ d }: { d: { title: string; url: string } }) {
+  if (!d.url) return <span>no file attached yet</span>
   return (
     <a href={d.url} target="_blank" rel="noopener">
       Open
@@ -185,7 +187,7 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
     <section id="rr-coverage" class="rr-section" aria-label="Insurance and documents">
       <h2>Insurance and documents</h2>
       <div class="rr-grid">
-        <Card title="Insurance">
+        <Card title="Insurance" edit={EDIT.insurance} editLabel="Change insurance">
           {!f || !cover ? (
             <Loading life={life} />
           ) : (
@@ -234,7 +236,7 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
           )}
         </Card>
 
-        <Card title="Documents">
+        <Card title="Documents" edit={EDIT.documents} editLabel="Add or change">
           {!docs ? (
             <Loading life={life} />
           ) : (
@@ -246,7 +248,7 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
                   {docs.docs.map((d, n) => (
                     <li key={n}>
                       <span>
-                        <strong>{d.kind}</strong> · {d.title}
+                        <strong>{d.kind}</strong>{d.title && d.title !== d.kind ? ` · ${d.title}` : ''}
                         {d.dateText ? ` · ${d.dateText}` : ''} · <DocLink d={d} />
                       </span>
                       {d.status && (
@@ -264,7 +266,7 @@ export function CoverageSection({ life, care }: { life: Life; care: { facts: Car
                   <strong>Not on file:</strong> {docs.missing.join(', ')}
                 </p>
               )}
-              <p class="rr-sub">Documents filed with an “Expires on” date are checked against today. Others are not tracked for expiry. Add documents under Resident Documents in BlueStep.</p>
+              <p class="rr-sub">Documents filed with an “Expires on” date are checked against today. Others are not tracked for expiry. Add or change lists a document and its dates; attach the file itself in BlueStep (Resident Documents).</p>
             </>
           )}
         </Card>

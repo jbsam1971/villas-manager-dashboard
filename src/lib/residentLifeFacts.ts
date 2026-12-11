@@ -124,7 +124,7 @@ export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> 
   const slot = (kind: InsuranceSlot['kind'], d: Item[], c: string, p: string, g: string, e: string, card: string): InsuranceSlot => ({ kind, company: text(d, c), policy: text(d, p), group: text(d, g), effective: day(d, e), cardUrl: url(d, card) || null })
 
   const documents: DocItem[] = [
-    ...resDocs.map((e) => ({ kind: text(e.data, 'Document type') || 'Document', title: text(e.data, 'Document') || 'Document', date: day(e.data, 'Date on document'), url: url(e.data, 'Document'), expires: day(e.data, 'Expires on'), notes: text(e.data, 'Notes') })),
+    ...resDocs.map((e) => ({ kind: text(e.data, 'Document type') || 'Document', title: text(e.data, 'Document') || text(e.data, 'Document type') || 'Document', date: day(e.data, 'Date on document'), url: url(e.data, 'Document'), expires: day(e.data, 'Expires on'), notes: text(e.data, 'Notes'), filed: true })),
     ...(insRow
       ? [
           { kind: 'Insurance card', title: 'Primary insurance card', date: day(insRow, 'Insurance Effective Date'), url: url(insRow, 'Insurance link') },
@@ -139,7 +139,7 @@ export async function fetchLifeFacts(residentTopId: string): Promise<LifeFacts> 
     ...meds.map((e) => ({ kind: 'Medication order', title: 'Order documentation', date: day(e.data, 'Start Date'), url: url(e.data, 'Order Documentation') })),
     ...immun.map((e) => ({ kind: 'Immunization record', title: text(e.data, 'Immunization') || 'Immunization', date: day(e.data, 'Date'), url: url(e.data, 'Document') })),
     ...(b ? [{ kind: 'Earlier photo', title: 'Earlier photo of resident', date: null, url: url(b, 'Earlier Photo of Resident') }] : []),
-  ].filter((d) => d.url !== '')
+  ].filter((d: DocItem) => d.url !== '' || d.filed)
 
   const labelled = (d: Item[], pairs: Array<[string, string]>) => pairs.map(([label, name]) => ({ label, value: text(d, name) }))
 
