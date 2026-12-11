@@ -23,7 +23,7 @@ export interface EditSpec {
   alsoSet?: Array<{ when: string; name: string; value: string }>
   /** The end-date field. When given, an entry is ended (given today's date) rather than removed, because the platform will not delete it. */
   endName?: string
-  /** Other answers the platform wants when an entry is ended (diagnoses also tick "Discontinue Diagnosis"). Box values, by field name. */
+  /** Other answers the platform wants when an entry is ended (diagnoses also select "Discontinue Diagnosis"). Box values, by field name. */
   endAlso?: Array<{ name: string; value: string | boolean }>
   /** Only these fields (platform field ids, in the order shown). Leave out to offer every field that can be typed in. */
   fieldIds?: string[]

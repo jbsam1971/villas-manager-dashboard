@@ -52,7 +52,7 @@ export interface NewProvider {
   city: string
   state: string
   zip: string
-  /** Tick to add someone whose name matches a provider already on file. */
+  /** Select to add someone whose name matches a provider already on file. */
   allowDuplicate: boolean
 }
 
@@ -106,7 +106,7 @@ export function validateNewProvider(p: NewProvider, existingNames: string[]): Pr
   if (p.zip.trim() && !/^\d{5}(-\d{4})?$/.test(p.zip.trim())) e.zip = 'Enter a 5-digit zip code.'
   if (p.state.trim() && !/^[A-Za-z]{2}$/.test(p.state.trim())) e.state = 'Use the 2-letter state, for example MT.'
   if (!e.firstName && !e.lastName && !p.allowDuplicate && existingNames.some((n) => n.trim().toLowerCase() === recordName(p).toLowerCase())) {
-    e.allowDuplicate = `${p.firstName.trim()} ${p.lastName.trim()} is already on the provider list. If this is a different provider, tick the box to add them anyway.`
+    e.allowDuplicate = `${p.firstName.trim()} ${p.lastName.trim()} is already on the provider list. If this is a different provider, select the box to add them anyway.`
   }
   return e
 }

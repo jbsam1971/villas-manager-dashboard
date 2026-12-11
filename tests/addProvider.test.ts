@@ -35,7 +35,7 @@ test('bad email, NPI, DEA, phones, zip and state are each named', () => {
   assert.deepEqual(validateNewProvider({ ...good, npi: '1234567890', dea: 'ab1234567', zip: '59901-1234', state: 'mt', workPhone: '4065550123' }, []), {})
 })
 
-test('a provider already on file with the same name is refused unless the box is ticked', () => {
+test('a provider already on file with the same name is refused unless the box is selected', () => {
   assert.match(validateNewProvider(good, ['chen, maria']).allowDuplicate ?? '', /Maria Chen is already on the provider list/)
   assert.deepEqual(validateNewProvider({ ...good, allowDuplicate: true }, ['Chen, Maria']), {})
 })

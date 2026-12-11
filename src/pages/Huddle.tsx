@@ -384,7 +384,7 @@ export function Huddle() {
             <div class="staff-panel-head">
               <h2>Action items still open</h2>
               <span class="staff-count">
-                Tick one when it is done · <Link href="/huddle/actions">See every action item</Link>
+                Select one when it is done · <Link href="/huddle/actions">See every action item</Link>
               </span>
             </div>
             {items.filter((a) => !a.done).length === 0 ? (

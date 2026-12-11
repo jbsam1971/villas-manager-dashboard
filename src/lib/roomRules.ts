@@ -131,7 +131,7 @@ export interface NewRoom {
   classification: string
   marketRate: string
   notes: string
-  /** Tick to add a room whose name matches a room already on file. */
+  /** Select to add a room whose name matches a room already on file. */
   allowDuplicate: boolean
 }
 
@@ -150,7 +150,7 @@ export function validateNewRoom(r: NewRoom, existingNames: string[]): RoomErrors
   if (!CLASSIFICATIONS.some((c) => c.name === r.classification)) e.classification = 'Choose the type of care for this room.'
   if (r.marketRate.trim() && parseRate(r.marketRate) === null) e.marketRate = 'Enter the monthly market rate in dollars, for example 4,500.'
   if (!e.name && !r.allowDuplicate && existingNames.some((n) => sameName(n, r.name))) {
-    e.allowDuplicate = `A room named "${r.name.trim()}" is already on file. If this is a different room, tick the box to add it anyway.`
+    e.allowDuplicate = `A room named "${r.name.trim()}" is already on file. If this is a different room, select the box to add it anyway.`
   }
   return e
 }

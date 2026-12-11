@@ -300,7 +300,7 @@
   grid-template-columns: 1fr auto;
 }
 
-/* ---- action items report: the tick column, and a done row */
+/* ---- action items report: the select column, and a done row */
 .hd-act-table .hd-act-check {
   width: 56px;
   text-align: center;

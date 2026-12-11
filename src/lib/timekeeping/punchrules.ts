@@ -113,7 +113,7 @@ export interface PunchAttempt {
 }
 
 export interface PunchCheck {
-  /** One line the screen shows with a tick or a cross. */
+  /** One line the screen shows with a check mark or a cross. */
   label: string
   ok: boolean
 }

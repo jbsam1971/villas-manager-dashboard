@@ -40,7 +40,7 @@ test('a position or employment type that is not on the list is refused', () => {
   assert.ok(validateNewStaff({ ...good, employmentType: 'Volunteer' }, []).employmentType)
 })
 
-test('the same name as someone already on file is refused unless the box is ticked', () => {
+test('the same name as someone already on file is refused unless the box is selected', () => {
   const e = validateNewStaff(good, ['jordan former', 'Ana Ruiz'])
   assert.match(e.allowDuplicate ?? '', /Jordan Former is already on the staff list/)
   assert.deepEqual(validateNewStaff({ ...good, allowDuplicate: true }, ['Jordan Former']), {})

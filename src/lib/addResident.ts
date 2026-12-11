@@ -37,7 +37,7 @@ export interface NewResident {
   admissionDate: string
   /** 'HH:MM' (24 hour) */
   admissionTime: string
-  /** Tick to add someone whose name matches a resident already on file. */
+  /** Select to add someone whose name matches a resident already on file. */
   allowDuplicate: boolean
 }
 
@@ -88,7 +88,7 @@ export function validateNewResident(r: NewResident, existingNames: string[], tod
   else if (r.birthDate && validDate(r.birthDate) && r.admissionDate < r.birthDate) e.admissionDate = 'The move-in date cannot be before the birth date.'
   if (!validTime(r.admissionTime)) e.admissionTime = 'Enter a time.'
   if (!e.firstName && !e.lastName && !r.allowDuplicate && existingNames.some((n) => n.trim().toLowerCase() === recordName(r).toLowerCase())) {
-    e.allowDuplicate = `${r.firstName.trim()} ${r.lastName.trim()} is already on the resident list. If this is a different person, tick the box to add them anyway.`
+    e.allowDuplicate = `${r.firstName.trim()} ${r.lastName.trim()} is already on the resident list. If this is a different person, select the box to add them anyway.`
   }
   return e
 }

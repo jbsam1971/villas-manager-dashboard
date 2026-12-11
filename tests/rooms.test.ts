@@ -71,7 +71,7 @@ test('a new room needs a name, 1 to 20 beds and a care type; the market rate is 
   assert.deepEqual(validateNewRoom({ ...good, marketRate: '' }, []), {})
 })
 
-test('a room name already on file is refused unless the box is ticked (ignoring case and spaces)', () => {
+test('a room name already on file is refused unless the box is selected (ignoring case and spaces)', () => {
   assert.match(validateNewRoom(good, ['201']).allowDuplicate ?? '', /"201" is already on file/)
   assert.deepEqual(validateNewRoom({ ...good, allowDuplicate: true }, ['201']), {})
 })

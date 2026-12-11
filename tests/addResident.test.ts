@@ -38,7 +38,7 @@ test('birth date and move-in date are checked: valid, not in the future, move-in
   assert.deepEqual(validateNewResident({ ...good, birthDate: '1931-05-02' }, [], TODAY), {})
 })
 
-test('a resident already on file with the same name is refused unless the box is ticked', () => {
+test('a resident already on file with the same name is refused unless the box is selected', () => {
   const e = validateNewResident(good, ['harbor, eleanor', 'Doe, John'], TODAY)
   assert.match(e.allowDuplicate ?? '', /Eleanor Harbor is already on the resident list/)
   assert.deepEqual(validateNewResident({ ...good, allowDuplicate: true }, ['Harbor, Eleanor'], TODAY), {})

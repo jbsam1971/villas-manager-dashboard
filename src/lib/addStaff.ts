@@ -64,7 +64,7 @@ export interface NewStaff {
   emergencyName: string
   emergencyRelationship: string
   emergencyPhone: string
-  /** Tick to add someone whose name matches an existing staff member. */
+  /** Select to add someone whose name matches an existing staff member. */
   allowDuplicate: boolean
 }
 
@@ -129,7 +129,7 @@ export function validateNewStaff(s: NewStaff, existingNames: string[]): StaffErr
   }
   if (s.emergencyPhone.trim() && !validPhone(s.emergencyPhone)) e.emergencyPhone = 'Enter a 10-digit phone number.'
   if (!e.firstName && !e.lastName && !s.allowDuplicate && existingNames.some((n) => n.trim().toLowerCase() === fullName(s).toLowerCase())) {
-    e.allowDuplicate = `${fullName(s)} is already on the staff list. If this is a different person, tick the box to add them anyway.`
+    e.allowDuplicate = `${fullName(s)} is already on the staff list. If this is a different person, select the box to add them anyway.`
   }
   return e
 }

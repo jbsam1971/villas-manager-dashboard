@@ -1,5 +1,5 @@
 // Morning Huddle action items as a date range report: /huddle/actions
-// What is still outstanding, who owns it, and a tick box to mark it done. Done items stay here as the record.
+// What is still outstanding, who owns it, and a box to select to mark it done. Done items stay here as the record.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
@@ -42,7 +42,7 @@ export function HuddleActions(_props: { path?: string }) {
   const scope = useMemo(() => inScope(all, filter), [all, filter.owner, filter.from, filter.to, filter.q])
   const counts = useMemo(() => statusCounts(scope, today), [scope, today])
 
-  // The list keeps its order while items are ticked, so a row that was just done does not jump away or vanish from "Outstanding".
+  // The list keeps its order while items are selected, so a row that was just done does not jump away or vanish from "Outstanding".
   const frozen = useRef<{ key: string; ids: string[] }>({ key: '', ids: [] })
   const key = `${items === null ? 'loading' : 'ready'}|${filter.status}|${filter.owner}|${filter.from}|${filter.to}|${filter.q}`
   if (frozen.current.key !== key) frozen.current = { key, ids: listItems(all, today, filter).map((a) => a.id) }
@@ -76,7 +76,7 @@ export function HuddleActions(_props: { path?: string }) {
             <Link href="/huddle">← Today’s huddle</Link>
           </span>
           <h1>Action items</h1>
-          <p class="staff-muted">Everything raised at a morning huddle. Tick an item when it is done; it stays here as the record.</p>
+          <p class="staff-muted">Everything raised at a morning huddle. Select an item when it is done; it stays here as the record.</p>
         </div>
         <div class="hd-head-actions hd-noprint">
           <button type="button" class="staff-button" onClick={() => window.print()}>
