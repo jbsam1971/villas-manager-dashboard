@@ -56,19 +56,24 @@ export function toAdmission(id: string, recordId: string, data: FormEntryDataIte
   return { id, recordId, at: when(getField(data, 'Date/Time')), type: choice(getField(data, 'Admission Type')) }
 }
 
-export async function fetchTransfers(): Promise<Transfer[]> {
-  const [moves, admissions, lists] = await Promise.all([
+const rows = (list: Row[]) => list.filter((r) => r.formEntry).map((r) => r.formEntry!)
+
+/** Every Discharge/Transfer and Admissions entry in the community (also what the census trend is worked out from). */
+export async function fetchMovesAndAdmissions(): Promise<{ moves: MoveEntry[]; admissions: AdmissionEntry[] }> {
+  const [moves, admissions] = await Promise.all([
     fetchAllPages<Row>(QUERY, { formId: MOVE_FORM, unitId: DEMO_UNIT_ID, fields: MOVE_FIELDS }),
     fetchAllPages<Row>(QUERY, { formId: ADMISSIONS_FORM, unitId: DEMO_UNIT_ID, fields: ADMISSION_FIELDS }),
-    fetchResidentLists().catch(() => null),
   ])
+  return {
+    moves: rows(moves).map((e) => toMove(e.id, e.record.baseEntry.topId, e.data)),
+    admissions: rows(admissions).map((e) => toAdmission(e.id, e.record.baseEntry.topId, e.data)),
+  }
+}
+
+export async function fetchTransfers(): Promise<Transfer[]> {
+  const [{ moves, admissions }, lists] = await Promise.all([fetchMovesAndAdmissions(), fetchResidentLists().catch(() => null)])
   const who = new Map<string, IncidentResident>()
   for (const r of lists?.former ?? []) who.set(r.recordId, residentLink(r, true))
   for (const r of lists?.active ?? []) who.set(r.recordId, residentLink(r, false))
-  const rows = (list: Row[]) => list.filter((r) => r.formEntry).map((r) => r.formEntry!)
-  return buildTransfers(
-    rows(moves).map((e) => toMove(e.id, e.record.baseEntry.topId, e.data)),
-    rows(admissions).map((e) => toAdmission(e.id, e.record.baseEntry.topId, e.data)),
-    (id) => who.get(id) ?? null,
-  )
+  return buildTransfers(moves, admissions, (id) => who.get(id) ?? null)
 }

@@ -130,6 +130,45 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10
 }
 
+/** How one MAR row counts: given on time, given late, refused, or missed; null when its scheduled time can't be read. */
+export type DoseOutcome = 'onTime' | 'late' | 'refused' | 'missed'
+
+export function doseOutcome(schedLabel: string | null, exceptionText: string | null, administeredAt: string | null): DoseOutcome | null {
+  const anchor = anchorMinutesFor(schedLabel)
+  if (anchor === null) return null
+  if (exceptionText === 'Refused') return 'refused'
+  if (!administeredAt) return 'missed'
+  const givenMinutes = minutesFromAdministeredString(administeredAt)
+  const lateBy = givenMinutes === null ? 0 : minutesAfter(givenMinutes, anchor)
+  return lateBy <= 60 ? 'onTime' : 'late'
+}
+
+/** Doses and doses given on time, per day ("YYYY-MM-DD", by the MAR row's Creation Date), from `from` up to (not including) `until`. */
+export async function fetchMedPassDaily(from: Date, until: Date): Promise<Map<string, { doses: number; onTime: number }>> {
+  const data = await fetchAllAsResponse<MarRow>(MAR_QUERY, {
+    formId: MAR_FORM_ID,
+    unitId: DEMO_UNIT_ID,
+    fields: FIELD_IDS,
+    filter: [
+      { fieldId: FIELD_CREATION_DATE, operation: '>=', value: formatDateForFilter(from) },
+      { fieldId: FIELD_CREATION_DATE, operation: '<', value: formatDateForFilter(until) },
+    ],
+  })
+  const out = new Map<string, { doses: number; onTime: number }>()
+  for (const row of data.formEntries.rows) {
+    const d = row.formEntry.data
+    const outcome = doseOutcome(getOptionText(getField(d, 'Sched Admin Time')), getOptionText(getField(d, 'Exception')), getField(d, 'Date/Time Administered')?.valueAsString || null)
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(getField(d, 'Creation Date')?.valueAsString ?? '')
+    if (outcome === null || !m) continue
+    const day = `${m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}`
+    const t = out.get(day) ?? { doses: 0, onTime: 0 }
+    t.doses++
+    if (outcome === 'onTime') t.onTime++
+    out.set(day, t)
+  }
+  return out
+}
+
 interface ShiftTally {
   doses: number
   onTime: number

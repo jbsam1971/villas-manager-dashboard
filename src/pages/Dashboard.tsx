@@ -3,8 +3,6 @@ import { Link } from 'preact-router'
 import {
   getOvernightSummary,
   getAttentionCards,
-  getKpiTiles,
-  getOccupancyWeeks,
   getUnitsBreakdown,
   getLeasingSummary,
   getMedPassByShift,
@@ -41,6 +39,10 @@ import { daysOut, stillOut, transferCounts, transfersHref, transfersInRange } fr
 import type { Transfer } from '../lib/transfers.ts'
 import { fetchSurveyData } from '../lib/surveyData.ts'
 import { readinessLines } from '../lib/survey.ts'
+import { buildKpiTiles, censusFlips, isoOf, meetsGoal, occupancyWeeks } from '../lib/kpis.ts'
+import type { CensusFlip, LaborPeriod } from '../lib/kpis.ts'
+import { fetchMovesAndAdmissions } from '../lib/transferData.ts'
+import { fetchMedPassDaily } from '../lib/medPassByShift.ts'
 import type { ReadinessLine } from '../lib/survey.ts'
 import './Dashboard.css'
 
@@ -61,7 +63,7 @@ import './Dashboard.css'
 type RealDataState =
   | { status: 'loading' }
   | { status: 'error'; message: string; code?: string }
-  | { status: 'ready'; occupiedRoomCount: number; totalRoomCount: number; residentsToWatch: ResidentToWatch[] }
+  | { status: 'ready'; occupiedRoomCount: number; totalRoomCount: number; census: number; residentsToWatch: ResidentToWatch[] }
 
 type StaffingState = { status: 'loading' } | { status: 'error' } | { status: 'live'; value: StaffingToday }
 type MedPassState = { status: 'loading' } | { status: 'error' } | { status: 'live'; value: MedPassByShiftResult }
@@ -96,9 +98,13 @@ function sparklinePoints(data: number[]): string {
     .join(' ')
 }
 
-/** Same visual scale the occupancy bars use (85–100% maps to 0–100% bar height), reused for the budget line. */
-function occupancyBarPercent(value: number): number {
-  return Math.max(0, Math.min(100, ((value - 85) / 10) * 100))
+/** The occupancy bars' scale: from a round number just below the lowest week (or budget) up to 100%, reused for the budget line. */
+function occupancyScaleFloor(values: number[]): number {
+  const low = Math.min(85, ...values)
+  return Math.max(0, Math.floor((low - 5) / 5) * 5)
+}
+function occupancyBarPercent(value: number, floor = 85): number {
+  return Math.max(0, Math.min(100, ((value - floor) / (100 - floor)) * 100))
 }
 
 function pillClass(tone: Tone | 'done'): string {
@@ -136,6 +142,25 @@ export function Dashboard() {
   const [settings, setSettings] = useState<CommunitySettings>(EMPTY_SETTINGS)
   const [transferList, setTransferList] = useState<Transfer[] | null | 'error'>(null)
   const [survey, setSurvey] = useState<ReadinessLine[] | null | 'error'>(null)
+  const [flips, setFlips] = useState<CensusFlip[] | null>(null)
+  const [medDaily, setMedDaily] = useState<Map<string, { doses: number; onTime: number }> | null>(null)
+  const [laborPeriods, setLaborPeriods] = useState<LaborPeriod[] | null>(null)
+
+  // The KPI tiles and occupancy trend: move-ins and move-outs (to step census back week by week) and the last 14 days of the MAR.
+  useEffect(() => {
+    let cancelled = false
+    fetchMovesAndAdmissions()
+      .then(({ moves, admissions }) => !cancelled && setFlips(censusFlips(moves, admissions)))
+      .catch(() => !cancelled && setFlips([]))
+    const t = new Date()
+    const today0 = new Date(t.getFullYear(), t.getMonth(), t.getDate())
+    fetchMedPassDaily(new Date(today0.getFullYear(), today0.getMonth(), today0.getDate() - 14), today0)
+      .then((m) => !cancelled && setMedDaily(m))
+      .catch(() => !cancelled && setMedDaily(new Map()))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Survey readiness: current residents' service plans and nursing assessments, and active staff's certifications.
   useEffect(() => {
@@ -203,6 +228,16 @@ export function Dashboard() {
         const through = period.end < y ? period.end : y
         if (through < period.start) return
         const { cards } = computePeriod(tk, period.start, period.end, nowMinutes())
+        // The tiles' trend: this pay period and up to five before it, each counted the same way.
+        const at = tk.periods.indexOf(period)
+        const recent = tk.periods.slice(Math.max(0, at - 5), at + 1)
+        setLaborPeriods(
+          recent.map((p) => {
+            const last = p.end < through ? p.end : through
+            const snap = p === period ? laborSnapshot({ cards, periodStart: p.start, through, census: tk.schedule.census }) : laborSnapshot({ cards: computePeriod(tk, p.start, p.end, nowMinutes()).cards, periodStart: p.start, through: last, census: tk.schedule.census })
+            return { label: `${p.start.slice(5).replace('-', '/')} – ${p.end.slice(5).replace('-', '/')}`, overtimePct: snap.overtimePct, careHoursPerResidentDay: snap.careHoursPerResidentDay }
+          }),
+        )
         setLabor({ snap: laborSnapshot({ cards, periodStart: period.start, through, census: tk.schedule.census }), onClock: onTheClock(tk.effectivePunches, nowMinutes(), tk.settings.maxShiftHours).length, period: `${period.start.slice(5).replace('-', '/')} – ${period.end.slice(5).replace('-', '/')}` })
       })
       .catch(() => undefined)
@@ -246,7 +281,9 @@ export function Dashboard() {
         // Only rooms that count toward census and occupancy (a room taken out of the count is left out).
         const counted = rooms.filter((room) => room.countsInCensus)
         const occupiedRoomCount = counted.filter((room) => room.residentTopIds.length > 0).length
-        setRealData({ status: 'ready', occupiedRoomCount, totalRoomCount: counted.length, residentsToWatch })
+        // People in rooms (a shared room counts each person), the same count the staffing numbers use.
+        const census = counted.reduce((sum, room) => sum + (room.residentsInRoomCount ?? room.residentNames.length), 0)
+        setRealData({ status: 'ready', occupiedRoomCount, totalRoomCount: counted.length, census, residentsToWatch })
       })
       .catch((err: unknown) => {
         if (cancelled) return
@@ -264,8 +301,6 @@ export function Dashboard() {
 
   const overnight = getOvernightSummary()
   const attentionCards = getAttentionCards()
-  const kpiTiles = getKpiTiles()
-  const { weeks, budgetPercent } = getOccupancyWeeks()
   const unitSegments = getUnitsBreakdown()
   const leasing = getLeasingSummary()
   const medPass = medPassState.status === 'live' ? medPassState.value : getMedPassByShift()
@@ -287,8 +322,25 @@ export function Dashboard() {
   const outNow = stillOut(allTransfers)
   const transferNote = transferList === null ? 'Loading…' : transferList === 'error' ? 'Could not load hospital transfers' : null
 
+  const rooms = realData.status === 'ready' ? realData : null
+  const kpiInput = {
+    today,
+    totalUnits: rooms?.totalRoomCount ?? 0,
+    occupiedUnits: rooms?.occupiedRoomCount ?? 0,
+    census: rooms?.census ?? 0,
+    flips: flips ?? [],
+    fallDays: incidentList.filter(isFall).flatMap((i) => (i.at ? [isoOf(i.at)] : [])),
+    medDaily,
+    labor: laborPeriods,
+    goals: settings,
+  }
+  const kpisReady = rooms !== null && flips !== null && Array.isArray(incidents)
+  const kpiTiles = buildKpiTiles(kpiInput)
+  const weeks = occupancyWeeks(kpiInput)
+  const budgetPercent = settings.occupancyBudget
   const unitsTotal = unitSegments.reduce((sum, seg) => sum + seg.count, 0)
-  const budgetLinePercent = occupancyBarPercent(budgetPercent)
+  const scaleFloor = occupancyScaleFloor([...weeks.map((w) => w.percent), ...(budgetPercent === null ? [] : [budgetPercent])])
+  const budgetLinePercent = budgetPercent === null ? null : occupancyBarPercent(budgetPercent, scaleFloor)
   const todayLabel = new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 
   return (
@@ -395,29 +447,31 @@ export function Dashboard() {
       <section class="mh-section" aria-label="Key performance indicators">
         <h2 class="mh-visually-hidden">Key performance indicators</h2>
         <div class="mh-kpi-grid">
-          {kpiTiles.map((tile) => (
-            <div class="mh-kpi-tile" key={tile.label}>
-              <span class="mh-kpi-label">{tile.label}</span>
-              <div class="mh-kpi-value-row">
-                <span class="mh-kpi-value">{tile.value}</span>
-                {tile.unit && <span class="mh-kpi-unit">{tile.unit}</span>}
-              </div>
-              <svg
-                class="mh-kpi-sparkline"
-                viewBox="0 0 100 28"
-                role="img"
-                aria-label={`${tile.label} over the last 12 weeks, now ${tile.value} ${tile.unit}`.trim()}
-              >
-                <polyline points={sparklinePoints(tile.data)} vector-effect="non-scaling-stroke" />
-              </svg>
-              <div class="mh-kpi-foot">
-                <span class={tile.deltaGood ? 'mh-kpi-delta mh-kpi-delta-good' : 'mh-kpi-delta mh-kpi-delta-bad'}>
-                  {tile.delta}
-                </span>
-                <span class="mh-kpi-target">{tile.target}</span>
-              </div>
-            </div>
-          ))}
+          {kpiTiles.map((tile) => {
+            const loading = !kpisReady && (tile.label === 'Occupancy' || tile.label === 'Census' || tile.label.startsWith('Falls'))
+            const met = loading ? null : meetsGoal(tile.label, tile.value, settings)
+            return (
+              <Link class="mh-kpi-tile mh-kpi-tile-link" href={tile.href} key={tile.label}>
+                <span class="mh-kpi-label">{tile.label}</span>
+                <div class="mh-kpi-value-row">
+                  <span class="mh-kpi-value">{loading ? '…' : tile.value}</span>
+                  {!loading && tile.unit && <span class="mh-kpi-unit">{tile.unit}</span>}
+                </div>
+                {!loading && tile.data.length > 1 && (
+                  <svg class="mh-kpi-sparkline" viewBox="0 0 100 28" role="img" aria-label={`${tile.label} ${tile.dataLabel}, now ${tile.value} ${tile.unit}`.trim()}>
+                    <polyline points={sparklinePoints(tile.data)} vector-effect="non-scaling-stroke" />
+                  </svg>
+                )}
+                <div class="mh-kpi-foot">
+                  <span class={tile.deltaGood === null ? 'mh-kpi-delta' : tile.deltaGood ? 'mh-kpi-delta mh-kpi-delta-good' : 'mh-kpi-delta mh-kpi-delta-bad'}>{loading ? 'Loading…' : tile.delta}</span>
+                  <span class={met === false ? 'mh-kpi-target mh-kpi-delta-bad' : met === true ? 'mh-kpi-target mh-kpi-delta-good' : 'mh-kpi-target'}>
+                    {met === true ? '✓ ' : met === false ? '✗ ' : ''}
+                    {tile.target}
+                  </span>
+                </div>
+              </Link>
+            )
+          })}
         </div>
       </section>
 
@@ -427,18 +481,18 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--occupancy">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Occupancy, last 12 weeks</h2>
-            <span class="mh-panel-note">Budget {budgetPercent.toFixed(1)}% · dashed line</span>
+            <span class="mh-panel-note">{budgetPercent === null ? 'No budget set (Settings)' : `Budget ${budgetPercent.toFixed(1)}% · dashed line`}</span>
           </div>
           <div class="mh-panel-body">
             <div class="mh-occ-chart-wrap">
-              <div class="mh-occ-budget-line" style={{ bottom: `${budgetLinePercent}%` }} aria-hidden="true" />
+              {budgetLinePercent !== null && <div class="mh-occ-budget-line" style={{ bottom: `${budgetLinePercent}%` }} aria-hidden="true" />}
               <div class="mh-occ-chart">
                 {weeks.map((week, i) => (
                   <div class="mh-occ-bar-col" key={week.label}>
                     <span class="mh-occ-bar-value">{week.percent.toFixed(1)}</span>
                     <div
                       class={i === weeks.length - 1 ? 'mh-occ-bar mh-occ-bar-current' : 'mh-occ-bar'}
-                      style={{ height: `${occupancyBarPercent(week.percent)}%` }}
+                      style={{ height: `${occupancyBarPercent(week.percent, scaleFloor)}%` }}
                     />
                   </div>
                 ))}
@@ -455,8 +509,9 @@ export function Dashboard() {
               ))}
             </div>
             <p class="mh-occ-caption">
-              Each column shows physical occupancy for the week, with move-ins / move-outs underneath. Financial
-              occupancy (paid units) sits 0.6 pts higher because 1 unit is reserved with a deposit.
+              {kpisReady
+                ? 'Each column is the share of units occupied at the end of the week, with that week’s move-ins / move-outs underneath. This week is today’s real count; earlier weeks are worked out from the Admissions and Discharge/Transfer entries.'
+                : 'Loading…'}
             </p>
           </div>
         </div>
@@ -889,7 +944,7 @@ export function Dashboard() {
 
       <p class="mh-footer">
         Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
-        the labor numbers, "Med pass by shift," incidents, falls, incident reports open over 72 hours, hospital transfers and survey readiness. Everything
+        the labor numbers, "Med pass by shift," the KPI tiles, the occupancy trend, incidents, falls, incident reports open over 72 hours, hospital transfers and survey readiness. Everything
         else on this page is still sample data for design review.
       </p>
     </div>
