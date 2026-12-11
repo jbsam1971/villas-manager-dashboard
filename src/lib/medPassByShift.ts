@@ -169,6 +169,43 @@ export async function fetchMedPassDaily(from: Date, until: Date): Promise<Map<st
   return out
 }
 
+/**
+ * Minutes a dose is overdue right now, or null when it isn't: not given, no exception recorded, and more than 60 minutes past
+ * its scheduled time (the same anchor and 60-minute window as "on time" above). For today's doses only.
+ */
+export function minutesOverdue(schedLabel: string | null, exceptionText: string | null, administeredAt: string | null, nowMinutes: number): number | null {
+  const anchor = anchorMinutesFor(schedLabel)
+  if (anchor === null || administeredAt || exceptionText) return null
+  const late = nowMinutes - anchor
+  return late > 60 ? late : null
+}
+
+/** Today's doses that are overdue right now: how many, and the longest wait in minutes. */
+export async function fetchOverdueToday(now: Date): Promise<{ count: number; oldestMinutes: number }> {
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+  const data = await fetchAllAsResponse<MarRow>(MAR_QUERY, {
+    formId: MAR_FORM_ID,
+    unitId: DEMO_UNIT_ID,
+    fields: FIELD_IDS,
+    filter: [
+      { fieldId: FIELD_CREATION_DATE, operation: '>=', value: formatDateForFilter(today) },
+      { fieldId: FIELD_CREATION_DATE, operation: '<', value: formatDateForFilter(tomorrow) },
+    ],
+  })
+  const nowMin = now.getHours() * 60 + now.getMinutes()
+  let count = 0
+  let oldestMinutes = 0
+  for (const row of data.formEntries.rows) {
+    const d = row.formEntry.data
+    const late = minutesOverdue(getOptionText(getField(d, 'Sched Admin Time')), getOptionText(getField(d, 'Exception')), getField(d, 'Date/Time Administered')?.valueAsString || null, nowMin)
+    if (late === null) continue
+    count++
+    oldestMinutes = Math.max(oldestMinutes, late)
+  }
+  return { count, oldestMinutes }
+}
+
 interface ShiftTally {
   doses: number
   onTime: number

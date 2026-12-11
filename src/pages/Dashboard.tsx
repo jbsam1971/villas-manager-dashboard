@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { Link } from 'preact-router'
 import {
-  getOvernightSummary,
-  getAttentionCards,
   getUnitsBreakdown,
   getLeasingSummary,
   getMedPassByShift,
@@ -42,7 +40,9 @@ import { readinessLines } from '../lib/survey.ts'
 import { buildKpiTiles, censusFlips, isoOf, meetsGoal, occupancyWeeks } from '../lib/kpis.ts'
 import type { CensusFlip, LaborPeriod } from '../lib/kpis.ts'
 import { fetchMovesAndAdmissions } from '../lib/transferData.ts'
-import { fetchMedPassDaily } from '../lib/medPassByShift.ts'
+import { fetchMedPassDaily, fetchOverdueToday } from '../lib/medPassByShift.ts'
+import { buildAttentionCards, buildOvernight } from '../lib/attention.ts'
+import type { SurveyData } from '../lib/surveyData.ts'
 import type { ReadinessLine } from '../lib/survey.ts'
 import './Dashboard.css'
 
@@ -142,6 +142,19 @@ export function Dashboard() {
   const [settings, setSettings] = useState<CommunitySettings>(EMPTY_SETTINGS)
   const [transferList, setTransferList] = useState<Transfer[] | null | 'error'>(null)
   const [survey, setSurvey] = useState<ReadinessLine[] | null | 'error'>(null)
+  const [surveyData, setSurveyData] = useState<SurveyData | null>(null)
+  const [overdueMeds, setOverdueMeds] = useState<{ count: number; oldestMinutes: number } | null>(null)
+
+  // "Needs attention": today's overdue doses on the MAR.
+  useEffect(() => {
+    let cancelled = false
+    fetchOverdueToday(new Date())
+      .then((o) => !cancelled && setOverdueMeds(o))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [flips, setFlips] = useState<CensusFlip[] | null>(null)
   const [medDaily, setMedDaily] = useState<Map<string, { doses: number; onTime: number }> | null>(null)
   const [laborPeriods, setLaborPeriods] = useState<LaborPeriod[] | null>(null)
@@ -166,7 +179,11 @@ export function Dashboard() {
   useEffect(() => {
     let cancelled = false
     fetchSurveyData(localToday())
-      .then((d) => !cancelled && setSurvey(readinessLines(d.residents, d.staff)))
+      .then((d) => {
+        if (cancelled) return
+        setSurvey(readinessLines(d.residents, d.staff))
+        setSurveyData(d)
+      })
       .catch(() => !cancelled && setSurvey('error'))
     return () => {
       cancelled = true
@@ -299,8 +316,6 @@ export function Dashboard() {
     }
   }, [])
 
-  const overnight = getOvernightSummary()
-  const attentionCards = getAttentionCards()
   const unitSegments = getUnitsBreakdown()
   const leasing = getLeasingSummary()
   const medPass = medPassState.status === 'live' ? medPassState.value : getMedPassByShift()
@@ -321,6 +336,31 @@ export function Dashboard() {
   const transfers = transferCounts(transfersInRange(allTransfers, month.from, month.to))
   const outNow = stillOut(allTransfers)
   const transferNote = transferList === null ? 'Loading…' : transferList === 'error' ? 'Could not load hospital transfers' : null
+  const yesterdayIso = presetRange('yesterday', today).from
+  const liveShifts = staffingState.status === 'live' ? staffingState.value.shifts : null
+  const attentionCards = buildAttentionCards({
+    today,
+    yesterday: yesterdayIso,
+    now,
+    overdueMeds,
+    incidents: Array.isArray(incidents) ? incidents : null,
+    stateDue: stateDue.map((x) => x.incident),
+    openTooLong: openIncidents,
+    watch: realData.status === 'ready' ? realData.residentsToWatch : null,
+    residents: surveyData?.residents ?? null,
+    shifts: liveShifts,
+  })
+  const night = medPassState.status === 'live' ? medPassState.value.shifts.find((x) => x.shift === 'Night') : undefined
+  const overnight = buildOvernight({
+    today,
+    yesterday: yesterdayIso,
+    incidents: incidentList,
+    transfers: allTransfers,
+    nightPass: night ? { doses: night.doses, onTimePercent: night.onTimePercent } : null,
+    shifts: liveShifts,
+    callOffsToday: staffingState.status === 'live' ? staffingState.value.callOffsToday : null,
+  })
+  const overnightLoading = !Array.isArray(incidents) || transferList === null
 
   const rooms = realData.status === 'ready' ? realData : null
   const kpiInput = {
@@ -408,17 +448,19 @@ export function Dashboard() {
               <span class="mh-overnight-dot" aria-hidden="true" />
               SINCE 6 PM YESTERDAY
             </div>
-            <h2 class="mh-overnight-headline">{overnight.headline}</h2>
-            <ul class="mh-overnight-bullets">
-              {overnight.bullets.map((bullet) => (
-                <li key={bullet}>{bullet}</li>
-              ))}
-            </ul>
+            <h2 class="mh-overnight-headline">{overnightLoading ? 'Loading…' : overnight.headline}</h2>
+            {!overnightLoading && (
+              <ul class="mh-overnight-bullets">
+                {overnight.bullets.map((bullet) => (
+                  <li key={bullet}>{bullet}</li>
+                ))}
+              </ul>
+            )}
           </div>
           <div class="mh-overnight-actions">
-            <a class="mh-btn mh-btn-outline-dark" href="#">
-              See the {overnight.sourceEntryCount} source entries
-            </a>
+            <Link class="mh-btn mh-btn-outline-dark" href={overnight.href}>
+              {overnight.sourceCount > 0 ? `See the ${overnight.sourceCount} ${overnight.sourceCount === 1 ? 'report' : 'reports'}` : 'Open incidents'}
+            </Link>
           </div>
         </section>
       )}
@@ -426,11 +468,21 @@ export function Dashboard() {
       <section class="mh-section">
         <div class="mh-section-header">
           <h2 class="mh-section-title">Needs attention today</h2>
-          <span class="mh-section-note">Sorted by how soon it's due</span>
+          <span class="mh-section-note">Most urgent first</span>
         </div>
         <div class="mh-attention-grid">
           {attentionCards.map((card) => (
-            <a href="#" key={card.label} class={`mh-attention-card mh-tone-${card.tone}`}>
+            <Link
+              href={card.href}
+              key={card.area}
+              class={`mh-attention-card mh-tone-${card.tone}`}
+              onClick={(e: MouseEvent) => {
+                // "Residents to watch" is further down this page.
+                if (!card.href.startsWith('#')) return
+                e.preventDefault()
+                document.getElementById(card.href.slice(1))?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }}
+            >
               <span class="mh-attention-area">
                 <span class="mh-dot" aria-hidden="true" />
                 {card.area}
@@ -439,7 +491,7 @@ export function Dashboard() {
               <span class="mh-attention-label">{card.label}</span>
               <span class="mh-attention-sub">{card.sub}</span>
               <span class="mh-attention-cta">{card.cta} →</span>
-            </a>
+            </Link>
           ))}
         </div>
       </section>
@@ -568,7 +620,7 @@ export function Dashboard() {
       </div>
 
       <div class="mh-row">
-        <div class="mh-panel mh-panel--residents">
+        <div class="mh-panel mh-panel--residents" id="residents-to-watch">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Residents to watch</h2>
             <span class="mh-panel-note">Live from BlueStep's dashboard warnings</span>
@@ -944,7 +996,7 @@ export function Dashboard() {
 
       <p class="mh-footer">
         Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
-        the labor numbers, "Med pass by shift," the KPI tiles, the occupancy trend, incidents, falls, incident reports open over 72 hours, hospital transfers and survey readiness. Everything
+        the labor numbers, "Med pass by shift," the overnight summary, "Needs attention today," the KPI tiles, the occupancy trend, incidents, falls, incident reports open over 72 hours, hospital transfers and survey readiness. Everything
         else on this page is still sample data for design review.
       </p>
     </div>
