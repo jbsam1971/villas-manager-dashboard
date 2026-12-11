@@ -42,7 +42,7 @@ export function afterClick(s: NavGroupState): { pinned: boolean; hoverBlocked: b
 export function groupOfPath(path: string): 'staff' | 'residents' | 'providers' | 'medications' | 'reports' | 'huddle' | null {
   const p = path.split('?')[0]
   if (p === '/staff' || p.startsWith('/staff/') || p === '/schedule' || p.startsWith('/schedule/') || p === '/timecards' || p.startsWith('/timecards/') || p === '/payroll' || p.startsWith('/payroll/')) return 'staff'
-  if (p === '/residents' || p.startsWith('/residents/') || p === '/rooms' || p.startsWith('/rooms/') || p === '/incidents' || p === '/transfers') return 'residents'
+  if (p === '/residents' || p.startsWith('/residents/') || p === '/rooms' || p.startsWith('/rooms/') || p === '/incidents' || p === '/transfers' || p === '/survey') return 'residents'
   if (p === '/providers' || p.startsWith('/providers/')) return 'providers'
   if (p === '/mar' || p.startsWith('/mar/')) return 'medications'
   if (p === '/huddle' || p.startsWith('/huddle/')) return 'huddle'

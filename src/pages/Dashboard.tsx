@@ -9,7 +9,6 @@ import {
   getLeasingSummary,
   getMedPassByShift,
   getStaffingToday,
-  getSurveyReadiness,
 } from '../lib/placeholders/morningHuddle.ts'
 import type { Tone } from '../lib/placeholders/morningHuddle.ts'
 import { countItems, fetchActionItems, fetchHuddleLogs } from '../lib/huddle.ts'
@@ -40,6 +39,9 @@ import { presetRange } from '../lib/entries/entryLogic.ts'
 import { fetchTransfers } from '../lib/transferData.ts'
 import { daysOut, stillOut, transferCounts, transfersHref, transfersInRange } from '../lib/transfers.ts'
 import type { Transfer } from '../lib/transfers.ts'
+import { fetchSurveyData } from '../lib/surveyData.ts'
+import { readinessLines } from '../lib/survey.ts'
+import type { ReadinessLine } from '../lib/survey.ts'
 import './Dashboard.css'
 
 // Most of this page is still the sample-data port of the reviewed Design
@@ -133,6 +135,18 @@ export function Dashboard() {
   const [incidents, setIncidents] = useState<Incident[] | null | 'error'>(null)
   const [settings, setSettings] = useState<CommunitySettings>(EMPTY_SETTINGS)
   const [transferList, setTransferList] = useState<Transfer[] | null | 'error'>(null)
+  const [survey, setSurvey] = useState<ReadinessLine[] | null | 'error'>(null)
+
+  // Survey readiness: current residents' service plans and nursing assessments, and active staff's certifications.
+  useEffect(() => {
+    let cancelled = false
+    fetchSurveyData(localToday())
+      .then((d) => !cancelled && setSurvey(readinessLines(d.residents, d.staff)))
+      .catch(() => !cancelled && setSurvey('error'))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Hospital transfers: Medical Transfer entries on Discharge/Transfer, returned once a later admission is entered.
   useEffect(() => {
@@ -256,7 +270,6 @@ export function Dashboard() {
   const leasing = getLeasingSummary()
   const medPass = medPassState.status === 'live' ? medPassState.value : getMedPassByShift()
   const staffing = staffingState.status === 'live' ? staffingState.value : getStaffingToday()
-  const survey = getSurveyReadiness()
   const now = new Date()
   const today = localToday()
   const hours = stateHours(settings)
@@ -722,17 +735,19 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--survey">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Survey readiness</h2>
-            <a href="#" class="mh-panel-link">
-              Open roster
-            </a>
+            <Link href="/survey" class="mh-panel-link">
+              See who needs attention
+            </Link>
           </div>
           <div class="mh-panel-body">
-            {survey.map((item) => {
-              const percent = (item.done / item.total) * 100
+            {survey === null && <p class="mh-survey-note">Loading…</p>}
+            {survey === 'error' && <p class="mh-survey-note">Could not load survey readiness</p>}
+            {Array.isArray(survey) && survey.map((item) => {
+              const percent = item.total > 0 ? (item.done / item.total) * 100 : 100
               return (
                 <div class="mh-survey-item" key={item.label}>
                   <div class="mh-survey-row">
-                    <span>{item.label}</span>
+                    <Link href={item.href}>{item.label}</Link>
                     <span>
                       {item.done} / {item.total}
                     </span>
@@ -874,7 +889,7 @@ export function Dashboard() {
 
       <p class="mh-footer">
         Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
-        the labor numbers, "Med pass by shift," incidents, falls, incident reports open over 72 hours and hospital transfers. Everything
+        the labor numbers, "Med pass by shift," incidents, falls, incident reports open over 72 hours, hospital transfers and survey readiness. Everything
         else on this page is still sample data for design review.
       </p>
     </div>
