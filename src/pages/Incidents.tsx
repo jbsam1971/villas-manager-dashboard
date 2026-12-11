@@ -54,7 +54,9 @@ export function Incidents(_props: { path?: string }) {
   const change = (next: Partial<typeof pick>) => {
     const p = { ...pick, ...next }
     setPick(p)
-    route(incidentsHref(p.view, p.from, p.to), true)
+    // "All dates" is kept in the address too, so a reload or a shared link shows the same list.
+    const href = incidentsHref(p.view, p.from, p.to)
+    route(!p.from && !p.to ? `${href}${href.includes('?') ? '&' : '?'}from=&to=` : href, true)
   }
 
   const hours = stateHours(settings)

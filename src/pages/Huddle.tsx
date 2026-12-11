@@ -41,6 +41,9 @@ import { fetchIncidents } from '../lib/incidentData.ts'
 import { incidentsHref, inRange, isFall, newestFirst, openTooLong, stateReportsDue, statusOf, typeText, whenText } from '../lib/incidents.ts'
 import type { Incident } from '../lib/incidents.ts'
 import { fetchCommunitySettings, stateHours } from '../lib/communitySettings.ts'
+import { fetchTransfers } from '../lib/transferData.ts'
+import { daysOut, outcomeText, stillOut, transfersHref, transfersInRange } from '../lib/transfers.ts'
+import type { Transfer } from '../lib/transfers.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './staff.css'
 import './huddle.css'
@@ -229,6 +232,7 @@ export function Huddle() {
     const [list, settings] = await Promise.all([fetchIncidents(), fetchCommunitySettings().catch(() => null)])
     return { list, hours: settings ? stateHours(settings.values) : 24 }
   })
+  const transfers = useLoad<Transfer[]>(fetchTransfers)
   const meds = useLoad<MedPassSummary>(async () => medPassSummary(await fetchMarEntries(yesterday, yesterday)))
   const staffing = useLoad<StaffingToday>(async () => {
     const d = await fetchScheduleData()
@@ -540,9 +544,51 @@ export function Huddle() {
                   )
                 })()}
             </div>
-            <p class="staff-muted hd-note">
-              Hospital transfers are not connected to this page yet. Ask the room: did anyone go out overnight? Add an action item below for anything that needs follow-up.
-            </p>
+            <div>
+              <h3>Hospital transfers</h3>
+              {transfers.status === 'loading' && <p class="staff-muted">Loading hospital transfers…</p>}
+              {transfers.status === 'error' && <Problem state={transfers} what="hospital transfers" />}
+              {transfers.status === 'ready' &&
+                (() => {
+                  const now = new Date()
+                  const recent = transfersInRange(transfers.value, yesterday, today)
+                  const out = stillOut(transfers.value).filter((t) => !recent.includes(t))
+                  return (
+                    <>
+                      {recent.length === 0 ? (
+                        <p class="staff-muted">Nobody was sent to the hospital since yesterday morning.</p>
+                      ) : (
+                        <ul class="hd-list">
+                          {recent.map((t) => (
+                            <li key={t.move.id}>
+                              {t.resident ? <Link href={t.resident.href}>{t.resident.name}</Link> : 'Resident not found'} · sent out
+                              <span class="staff-muted">
+                                {' '}
+                                · {t.move.reason || 'reason not recorded'} · {outcomeText(t, now).text}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {out.length > 0 && (
+                        <p class="staff-muted">
+                          Still out:{' '}
+                          {out.map((t, i) => (
+                            <span key={t.move.id}>
+                              {i > 0 ? ', ' : ''}
+                              {t.resident ? <Link href={t.resident.href}>{t.resident.name}</Link> : 'Resident not found'} ({daysOut(t, now) ?? '?'} days)
+                            </span>
+                          ))}
+                        </p>
+                      )}
+                      <p class="staff-muted">
+                        <Link href={transfersHref('all', yesterday, today)}>Open these transfers</Link>
+                      </p>
+                    </>
+                  )
+                })()}
+            </div>
+            <p class="staff-muted hd-note">Ask the room: did anything else happen overnight? Add an action item below for anything that needs follow-up.</p>
           </HuddleSection>
 
           <HuddleSection n={3} title="Today" note={`${shortDay(today)}`}>

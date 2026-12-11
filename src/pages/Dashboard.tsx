@@ -10,7 +10,6 @@ import {
   getMedPassByShift,
   getStaffingToday,
   getSurveyReadiness,
-  getHospitalTransfers,
 } from '../lib/placeholders/morningHuddle.ts'
 import type { Tone } from '../lib/placeholders/morningHuddle.ts'
 import { countItems, fetchActionItems, fetchHuddleLogs } from '../lib/huddle.ts'
@@ -38,6 +37,9 @@ import type { Incident } from '../lib/incidents.ts'
 import { EMPTY_SETTINGS, fetchCommunitySettings, stateHours } from '../lib/communitySettings.ts'
 import type { CommunitySettings } from '../lib/communitySettings.ts'
 import { presetRange } from '../lib/entries/entryLogic.ts'
+import { fetchTransfers } from '../lib/transferData.ts'
+import { daysOut, stillOut, transferCounts, transfersHref, transfersInRange } from '../lib/transfers.ts'
+import type { Transfer } from '../lib/transfers.ts'
 import './Dashboard.css'
 
 // Most of this page is still the sample-data port of the reviewed Design
@@ -130,6 +132,18 @@ export function Dashboard() {
   const [openItems, setOpenItems] = useState<ItemCounts | null>(null)
   const [incidents, setIncidents] = useState<Incident[] | null | 'error'>(null)
   const [settings, setSettings] = useState<CommunitySettings>(EMPTY_SETTINGS)
+  const [transferList, setTransferList] = useState<Transfer[] | null | 'error'>(null)
+
+  // Hospital transfers: Medical Transfer entries on Discharge/Transfer, returned once a later admission is entered.
+  useEffect(() => {
+    let cancelled = false
+    fetchTransfers()
+      .then((list) => !cancelled && setTransferList(list))
+      .catch(() => !cancelled && setTransferList('error'))
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   // Incidents and falls come from the Incident Report form; the state deadline from Settings (24 hours when blank).
   useEffect(() => {
@@ -254,7 +268,11 @@ export function Dashboard() {
   const falls = fallsHeatmap(inRange(incidentList, quarter.from, quarter.to).filter(isFall))
   const openIncidents = openTooLong(incidentList, now)
   const stateDue = stateReportsDue(incidentList, now, hours)
-  const transfers = getHospitalTransfers()
+  const month = presetRange('30d', today)
+  const allTransfers = Array.isArray(transferList) ? transferList : []
+  const transfers = transferCounts(transfersInRange(allTransfers, month.from, month.to))
+  const outNow = stillOut(allTransfers)
+  const transferNote = transferList === null ? 'Loading…' : transferList === 'error' ? 'Could not load hospital transfers' : null
 
   const unitsTotal = unitSegments.reduce((sum, seg) => sum + seg.count, 0)
   const budgetLinePercent = occupancyBarPercent(budgetPercent)
@@ -820,6 +838,9 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--transfers">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Hospital transfers, 30 days</h2>
+            <Link class="mh-panel-link" href={transfersHref('all', month.from, month.to)}>
+              See these transfers
+            </Link>
           </div>
           <div class="mh-panel-body">
             <div class="mh-stat-row">
@@ -832,21 +853,28 @@ export function Dashboard() {
                 <span class="mh-stat-label">Returned</span>
               </div>
               <div class="mh-stat">
-                <span class="mh-stat-value mh-stat-value-lg">{transfers.stillAdmitted}</span>
-                <span class="mh-stat-label">Still admitted</span>
+                <span class="mh-stat-value mh-stat-value-lg">{transfers.stillOut}</span>
+                <span class="mh-stat-label">Still out</span>
               </div>
             </div>
-            <p class="mh-survey-note">{transfers.note}</p>
-            <a href="#" class="mh-panel-link">
-              Review returns →
-            </a>
+            {transferNote && <p class="mh-survey-note">{transferNote}</p>}
+            {!transferNote && outNow.length === 0 && <p class="mh-survey-note">No resident is out at the hospital now.</p>}
+            {outNow.slice(0, 3).map((t) => (
+              <p class="mh-survey-note" key={t.move.id}>
+                {t.resident ? <Link href={t.resident.href}>{t.resident.name}</Link> : 'Resident not found'} has been out {daysOut(t, now) ?? '?'} days.
+              </p>
+            ))}
+            {outNow.length > 3 && <p class="mh-survey-note">and {outNow.length - 3} more</p>}
+            <Link href={transfersHref('out')} class="mh-panel-link">
+              Everyone still out →
+            </Link>
           </div>
         </div>
       </div>
 
       <p class="mh-footer">
         Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
-        the labor numbers, "Med pass by shift," incidents, falls and incident reports open over 72 hours. Everything
+        the labor numbers, "Med pass by shift," incidents, falls, incident reports open over 72 hours and hospital transfers. Everything
         else on this page is still sample data for design review.
       </p>
     </div>
