@@ -66,6 +66,7 @@ test('addresses map to their menu group; query text and look-alike addresses do 
   assert.equal(groupOfPath('/rooms'), 'residents')
   assert.equal(groupOfPath('/rooms/new'), 'residents')
   assert.equal(groupOfPath('/rooms/1000001___9?x=1'), 'residents')
+  assert.equal(groupOfPath('/incidents?view=falls'), 'residents')
   assert.equal(groupOfPath('/roomsmith'), null)
   assert.equal(groupOfPath('/providers/new'), 'providers')
   assert.equal(groupOfPath('/mar'), 'medications')

@@ -37,6 +37,10 @@ import { buildStaffingToday } from '../lib/scheduling/today.ts'
 import type { StaffingToday } from '../lib/scheduling/today.ts'
 import { toIso } from '../lib/roomRules.ts'
 import { GqlError } from '../lib/gql.ts'
+import { fetchIncidents } from '../lib/incidentData.ts'
+import { incidentsHref, inRange, isFall, newestFirst, openTooLong, stateReportsDue, statusOf, typeText, whenText } from '../lib/incidents.ts'
+import type { Incident } from '../lib/incidents.ts'
+import { fetchCommunitySettings, stateHours } from '../lib/communitySettings.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import './staff.css'
 import './huddle.css'
@@ -221,6 +225,10 @@ export function Huddle() {
   })
   const watch = useLoad<ResidentToWatch[]>(fetchResidentsToWatch)
   const rooms = useLoad<Room[]>(fetchRooms)
+  const incidents = useLoad<{ list: Incident[]; hours: number }>(async () => {
+    const [list, settings] = await Promise.all([fetchIncidents(), fetchCommunitySettings().catch(() => null)])
+    return { list, hours: settings ? stateHours(settings.values) : 24 }
+  })
   const meds = useLoad<MedPassSummary>(async () => medPassSummary(await fetchMarEntries(yesterday, yesterday)))
   const staffing = useLoad<StaffingToday>(async () => {
     const d = await fetchScheduleData()
@@ -482,8 +490,58 @@ export function Huddle() {
                   ))}
               </div>
             </div>
+            <div>
+              <h3>Falls and incidents since yesterday</h3>
+              {incidents.status === 'loading' && <p class="staff-muted">Loading incident reports…</p>}
+              {incidents.status === 'error' && <Problem state={incidents} what="incident reports" />}
+              {incidents.status === 'ready' &&
+                (() => {
+                  const now = new Date()
+                  const recent = newestFirst(inRange(incidents.value.list, yesterday, today))
+                  const open = openTooLong(incidents.value.list, now).length
+                  const state = stateReportsDue(incidents.value.list, now, incidents.value.hours).length
+                  return (
+                    <>
+                      {recent.length === 0 ? (
+                        <p class="staff-muted">No falls or incidents reported since yesterday morning.</p>
+                      ) : (
+                        <ul class="hd-list">
+                          {recent.map((i) => (
+                            <li key={i.id}>
+                              {i.resident ? <Link href={i.resident.href}>{i.resident.name}</Link> : 'Resident not found'} · {isFall(i) ? <strong>Fall</strong> : typeText(i)}
+                              <span class="staff-muted">
+                                {' '}
+                                · {whenText(i)} · {statusOf(i, now, incidents.value.hours).text}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <p class="staff-muted">
+                        <Link href={incidentsHref('all', yesterday, today)}>Open these incidents</Link>
+                        {open > 0 && (
+                          <>
+                            {' · '}
+                            <Link href={incidentsHref('open')}>
+                              {open} {open === 1 ? 'report' : 'reports'} open over 72 hours
+                            </Link>
+                          </>
+                        )}
+                        {state > 0 && (
+                          <>
+                            {' · '}
+                            <Link href={incidentsHref('state')}>
+                              {state} state {state === 1 ? 'report' : 'reports'} not filed
+                            </Link>
+                          </>
+                        )}
+                      </p>
+                    </>
+                  )
+                })()}
+            </div>
             <p class="staff-muted hd-note">
-              Falls, incidents and hospital transfers are not connected to this page yet. Ask the room: did anything happen overnight? Add an action item below for anything that needs follow-up.
+              Hospital transfers are not connected to this page yet. Ask the room: did anyone go out overnight? Add an action item below for anything that needs follow-up.
             </p>
           </HuddleSection>
 

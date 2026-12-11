@@ -108,8 +108,10 @@ export async function fetchBranding(): Promise<SavedBranding> {
 /** Saves the settings: changes the existing entry, or creates it the first time. Returns what is now saved. */
 export async function saveBranding(current: SavedBranding, next: Branding): Promise<SavedBranding> {
   const values = brandingValues(next)
-  if (current.entry) {
-    const saved = await updateRow(current.entry.id, values, current.entry.version)
+  // The goals and state deadline (communitySettings.ts) are saved to this same entry, so use its latest version.
+  const entry = current.entry ? ((await fetchBranding()).entry ?? current.entry) : null
+  if (entry) {
+    const saved = await updateRow(entry.id, values, entry.version)
     return { ...next, name: next.name.trim(), subtitle: next.subtitle.trim(), entry: { id: saved.id, version: saved.rowVersion }, isSet: true }
   }
   const saved = await createRow(SETTINGS_FORM, values)

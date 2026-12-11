@@ -5,6 +5,8 @@ import type { Branding, BrandingErrors, SavedBranding } from '../lib/branding.ts
 import { setBranding } from '../lib/brandingStore.ts'
 import { GqlError } from '../lib/gql.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
+import { DEFAULT_STATE_REPORT_HOURS, fetchCommunitySettings, saveCommunitySettings, settingErrors, settingInputs, SETTINGS } from '../lib/communitySettings.ts'
+import type { SettingKey } from '../lib/communitySettings.ts'
 import './staff.css'
 import './rooms.css'
 
@@ -203,6 +205,104 @@ export function Settings() {
         </div>
         <p class="staff-note">These settings are saved in BlueStep, so everyone who signs in to the dashboard sees the same name and logo. Only people in the Administration group can change them.</p>
       </form>
+
+      <RulesAndGoals />
     </div>
+  )
+}
+
+/** The state's incident-reporting deadline and the dashboard's goal lines (lib/communitySettings.ts). Saved on their own. */
+function RulesAndGoals() {
+  const [inputs, setInputs] = useState<Record<SettingKey, string> | null>(null)
+  const [errors, setErrors] = useState<Partial<Record<SettingKey, string>>>({})
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    fetchCommunitySettings()
+      .then((s) => !cancelled && setInputs(settingInputs(s.values)))
+      .catch((e: unknown) => !cancelled && setProblem(`Could not load these settings: ${e instanceof Error ? e.message : String(e)}`))
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  if (!inputs) return problem ? <p class="staff-error">{problem}</p> : null
+
+  const set = (key: SettingKey, value: string) => {
+    setDone(false)
+    setInputs({ ...inputs, [key]: value })
+  }
+
+  const submit = async (e: Event) => {
+    e.preventDefault()
+    setProblem(null)
+    setDone(false)
+    const found = settingErrors(inputs)
+    setErrors(found)
+    if (Object.keys(found).length > 0) return
+    setBusy(true)
+    try {
+      const saved = await saveCommunitySettings(inputs)
+      setInputs(settingInputs(saved.values))
+      setDone(true)
+    } catch (err) {
+      const m = err instanceof Error ? err.message : String(err)
+      setProblem(/permission|not allowed|access|forbidden/i.test(m) ? `${m} Saving settings needs permission to edit the dashboard settings in BlueStep (the Administration group).` : m)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const box = (key: SettingKey) => {
+    const info = SETTINGS.find((x) => x.key === key)!
+    return (
+      <Field key={key} label={info.label} error={errors[key]} hint={info.hint}>
+        <input type="text" inputMode={info.whole ? 'numeric' : 'decimal'} value={inputs[key]} onInput={(e) => set(key, (e.target as HTMLInputElement).value)} />
+      </Field>
+    )
+  }
+
+  return (
+    <form class="add-staff" onSubmit={submit} noValidate>
+      <section class="staff-panel">
+        <div class="staff-panel-head">
+          <h2>Incident reporting to the state</h2>
+          <span class="staff-count">Used by Incidents and the Executive Dashboard</span>
+        </div>
+        <p class="staff-muted">Every state sets its own deadline for reporting a critical incident. Enter yours; until you do, the dashboard uses {DEFAULT_STATE_REPORT_HOURS} hours.</p>
+        <div class="add-grid">
+          {box('stateReportHours')}
+          {box('writtenReportDays')}
+        </div>
+      </section>
+      <section class="staff-panel">
+        <div class="staff-panel-head">
+          <h2>Dashboard goals</h2>
+          <span class="staff-count">The targets the Executive Dashboard compares against</span>
+        </div>
+        <p class="staff-muted">Leave a box blank to show no goal for it.</p>
+        <div class="add-grid">
+          {box('occupancyBudget')}
+          {box('medPassGoal')}
+          {box('fallsGoal')}
+          {box('careHoursBudget')}
+          {box('overtimeGoal')}
+        </div>
+      </section>
+      {problem && <p class="staff-error">{problem}</p>}
+      {done && (
+        <p class="staff-note" role="status">
+          ✓ Saved.
+        </p>
+      )}
+      <div class="add-actions">
+        <button type="submit" class="staff-button staff-button-primary" disabled={busy}>
+          {busy ? 'Saving…' : 'Save reporting and goals'}
+        </button>
+      </div>
+    </form>
   )
 }

@@ -7,12 +7,9 @@ import {
   getOccupancyWeeks,
   getUnitsBreakdown,
   getLeasingSummary,
-  getFallsHeatmap,
   getMedPassByShift,
   getStaffingToday,
   getSurveyReadiness,
-  getOpenIncidentReports,
-  getRecentIncidents,
   getHospitalTransfers,
 } from '../lib/placeholders/morningHuddle.ts'
 import type { Tone } from '../lib/placeholders/morningHuddle.ts'
@@ -35,6 +32,12 @@ import { onTheClock } from '../lib/timekeeping/punchrules.ts'
 import type { StaffingToday } from '../lib/scheduling/today.ts'
 import { SignInPrompt } from '../components/SignInPrompt.tsx'
 import { RevenuePanel } from '../components/RevenuePanel.tsx'
+import { fetchIncidents } from '../lib/incidentData.ts'
+import { daysOpen, fallsHeatmap, incidentsHref, inRange, isFall, newestFirst, openTooLong, stateReportsDue, statusOf, typeText, whenText } from '../lib/incidents.ts'
+import type { Incident } from '../lib/incidents.ts'
+import { EMPTY_SETTINGS, fetchCommunitySettings, stateHours } from '../lib/communitySettings.ts'
+import type { CommunitySettings } from '../lib/communitySettings.ts'
+import { presetRange } from '../lib/entries/entryLogic.ts'
 import './Dashboard.css'
 
 // Most of this page is still the sample-data port of the reviewed Design
@@ -125,6 +128,22 @@ export function Dashboard() {
   // The one huddle button says what to do next (start, continue, or view today's finished huddle) and how many action items are open.
   const [huddleToday, setHuddleToday] = useState<TodayHuddle>('not-started')
   const [openItems, setOpenItems] = useState<ItemCounts | null>(null)
+  const [incidents, setIncidents] = useState<Incident[] | null | 'error'>(null)
+  const [settings, setSettings] = useState<CommunitySettings>(EMPTY_SETTINGS)
+
+  // Incidents and falls come from the Incident Report form; the state deadline from Settings (24 hours when blank).
+  useEffect(() => {
+    let cancelled = false
+    fetchIncidents()
+      .then((list) => !cancelled && setIncidents(list))
+      .catch(() => !cancelled && setIncidents('error'))
+    fetchCommunitySettings()
+      .then((s) => !cancelled && setSettings(s.values))
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -221,12 +240,20 @@ export function Dashboard() {
   const { weeks, budgetPercent } = getOccupancyWeeks()
   const unitSegments = getUnitsBreakdown()
   const leasing = getLeasingSummary()
-  const falls = getFallsHeatmap()
   const medPass = medPassState.status === 'live' ? medPassState.value : getMedPassByShift()
   const staffing = staffingState.status === 'live' ? staffingState.value : getStaffingToday()
   const survey = getSurveyReadiness()
-  const openIncidents = getOpenIncidentReports()
-  const recentIncidents = getRecentIncidents()
+  const now = new Date()
+  const today = localToday()
+  const hours = stateHours(settings)
+  const incidentList = Array.isArray(incidents) ? incidents : []
+  const incidentNote = incidents === null ? 'Loading…' : incidents === 'error' ? 'Could not load incident reports' : null
+  const week = presetRange('7d', today)
+  const quarter = presetRange('90d', today)
+  const recentIncidents = newestFirst(inRange(incidentList, week.from, week.to))
+  const falls = fallsHeatmap(inRange(incidentList, quarter.from, quarter.to).filter(isFall))
+  const openIncidents = openTooLong(incidentList, now)
+  const stateDue = stateReportsDue(incidentList, now, hours)
   const transfers = getHospitalTransfers()
 
   const unitsTotal = unitSegments.reduce((sum, seg) => sum + seg.count, 0)
@@ -518,13 +545,16 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--falls">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">When falls happen</h2>
-            <span class="mh-panel-note">Last 90 days · {falls.totalFalls} falls</span>
+            <span class="mh-panel-note">{incidentNote ?? `Last 90 days · ${falls.total} ${falls.total === 1 ? 'fall' : 'falls'}`}</span>
+            <Link class="mh-panel-link" href={incidentsHref('falls', quarter.from, quarter.to)}>
+              See these falls
+            </Link>
           </div>
           <div class="mh-panel-body">
             <div
               class="mh-heatgrid"
               role="img"
-              aria-label={`Falls heat map, last 90 days, ${falls.totalFalls} falls total, by day of week and time block`}
+              aria-label={`Falls heat map, last 90 days, ${falls.total} falls total, by day of week and time block`}
             >
               <div class="mh-heatgrid-corner" aria-hidden="true" />
               {falls.columns.map((col) => (
@@ -543,7 +573,10 @@ export function Dashboard() {
                 )),
               ])}
             </div>
-            <p class="mh-heat-insight">{falls.insight}</p>
+            <p class="mh-heat-insight">
+              {falls.insight}
+              {falls.undated > 0 ? ` ${falls.undated} had no time recorded.` : ''}
+            </p>
           </div>
         </div>
       </div>
@@ -699,28 +732,46 @@ export function Dashboard() {
             <div class="mh-incident-subsection">
               <div class="mh-incident-subsection-header">
                 <span class="mh-panel-title">Incident reports open beyond 72 hours</span>
-                <a
-                  href="#"
+                <Link
+                  href={incidentsHref('open')}
                   class="mh-incident-badge"
-                  aria-label={`${openIncidents.count} incident reports open beyond 72 hours`}
+                  aria-label={`${openIncidents.length} incident reports open beyond 72 hours`}
                 >
-                  {openIncidents.count}
-                </a>
+                  {incidents === null ? '…' : openIncidents.length}
+                </Link>
               </div>
-              {openIncidents.reports.map((report) => (
-                <div class="mh-incident-row" key={report.resident}>
+              {incidentNote && <p class="mh-survey-note">{incidentNote}</p>}
+              {openIncidents.slice(0, 4).map((i) => (
+                <div class="mh-incident-row" key={i.id}>
                   <span>
-                    <strong>{report.resident}</strong> · {report.incidentType}
+                    {i.resident ? (
+                      <Link href={i.resident.href}>
+                        <strong>{i.resident.name}</strong>
+                      </Link>
+                    ) : (
+                      <strong>Resident not found</strong>
+                    )}{' '}
+                    · {typeText(i)}
                   </span>
-                  <span class="mh-text-error">Open {report.daysOpen} days</span>
+                  <span class="mh-text-error">Open {daysOpen(i, now)} days</span>
                 </div>
               ))}
+              {openIncidents.length > 4 && <p class="mh-survey-note">and {openIncidents.length - 4} more</p>}
               <p class="mh-survey-note">
-                Investigation and follow-up not signed off within 72 hours of the incident.
+                Closed once the nurse and the administrator have both signed.
+                {stateDue.length > 0 && (
+                  <>
+                    {' '}
+                    <Link href={incidentsHref('state')} class="mh-text-error">
+                      {stateDue.length} state {stateDue.length === 1 ? 'report' : 'reports'} not filed
+                    </Link>
+                    .
+                  </>
+                )}
               </p>
-              <a href="#" class="mh-panel-link">
+              <Link href={incidentsHref('open')} class="mh-panel-link">
                 Close out open reports →
-              </a>
+              </Link>
             </div>
           </div>
         </div>
@@ -730,20 +781,38 @@ export function Dashboard() {
         <div class="mh-panel mh-panel--incidents">
           <div class="mh-panel-header">
             <h2 class="mh-panel-title">Incidents, last 7 days</h2>
-            <a href="#" class="mh-panel-link">
+            <Link href={incidentsHref('all', week.from, week.to)} class="mh-panel-link">
               All incident reports
-            </a>
+            </Link>
           </div>
           <div class="mh-table-scroll">
             <div class="mh-incidents-list">
-              {recentIncidents.map((incident) => (
-                <div class="mh-incidents-row" key={`${incident.when}-${incident.who}`}>
-                  <span class="mh-incidents-when">{incident.when}</span>
-                  <span class="mh-incidents-type">{incident.type}</span>
-                  <span class="mh-incidents-who">{incident.who}</span>
-                  <span class={pillClass(incident.tone)}>{incident.status}</span>
-                </div>
-              ))}
+              {incidentNote && <p class="mh-survey-note" style={{ padding: '0 24px 16px' }}>{incidentNote}</p>}
+              {!incidentNote && recentIncidents.length === 0 && (
+                <p class="mh-survey-note" style={{ padding: '0 24px 16px' }}>
+                  No incidents in the last 7 days. <Link href={incidentsHref('all', '', '')}>See earlier incidents</Link>
+                </p>
+              )}
+              {recentIncidents.map((i) => {
+                const st = statusOf(i, now, hours)
+                return (
+                  <div class="mh-incidents-row" key={i.id}>
+                    <span class="mh-incidents-when">{whenText(i)}</span>
+                    <span class="mh-incidents-type">{typeText(i)}</span>
+                    <span class="mh-incidents-who">
+                      {i.resident ? (
+                        <Link href={i.resident.href}>
+                          {i.resident.name}
+                          {i.resident.room ? ` · ${i.resident.room}` : ''}
+                        </Link>
+                      ) : (
+                        'Resident not found'
+                      )}
+                    </span>
+                    <span class={pillClass(st.tone)}>{st.text}</span>
+                  </div>
+                )
+              })}
             </div>
           </div>
         </div>
@@ -777,8 +846,8 @@ export function Dashboard() {
 
       <p class="mh-footer">
         Live from BlueStep: the resident/unit count, "Residents to watch," the revenue panel, "Staffing today,"
-        the labor numbers, and "Med pass by shift." Everything else on this page is still sample data for design
-        review.
+        the labor numbers, "Med pass by shift," incidents, falls and incident reports open over 72 hours. Everything
+        else on this page is still sample data for design review.
       </p>
     </div>
   )

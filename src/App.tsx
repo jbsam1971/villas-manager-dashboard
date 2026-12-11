@@ -13,6 +13,7 @@ import { Settings } from './pages/Settings.tsx'
 import { Huddle } from './pages/Huddle.tsx'
 import { HuddleDay } from './pages/HuddleDay.tsx'
 import { HuddleActions } from './pages/HuddleActions.tsx'
+import { Incidents } from './pages/Incidents.tsx'
 import { HuddlePast } from './pages/HuddlePast.tsx'
 import { PastEntries, PastEntriesHome } from './pages/PastEntries.tsx'
 import { useBranding } from './lib/brandingStore.ts'
@@ -255,6 +256,10 @@ export function App() {
                   <span class="db-nav-sublink-dot" aria-hidden="true" />
                   Rooms
                 </Link>
+                <Link href="/incidents" class={`db-nav-sublink${path.split('?')[0] === '/incidents' ? ' active' : ''}`}>
+                  <span class="db-nav-sublink-dot" aria-hidden="true" />
+                  Incidents
+                </Link>
               </NavGroup>
               <NavGroup icon={<IconProviders />} label="Providers" active={menuGroup === 'providers'}>
                 <Link href="/providers" class={`db-nav-sublink${onActiveProviders ? ' active' : ''}`}>
@@ -326,6 +331,7 @@ export function App() {
           <Route path="/" component={Dashboard} />
           <Route path="/residents" component={Residents} view="active" />
           <Route path="/residents/former" component={Residents} view="former" />
+          <Route path="/incidents" component={Incidents} />
           <Route path="/residents/new" component={AddResident} />
           <Route path="/residents/profile/:id" component={ResidentProfile} />
           <Route path="/residents/:id" component={ResidentRecord} />
